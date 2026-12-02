@@ -1,0 +1,596 @@
+% !TEX program = pdflatex
+% !BIB program = bibtex
+% ---------------------------------------------------------------------------
+% Proyecto Final — Control y Acceso de Sistemas (BUAP / FCC)
+% Reporte técnico compacto a dos columnas (estilo ejemplo_reporte.tex).
+%
+% Compilación:  make
+% ---------------------------------------------------------------------------
+% Mapa de los 21 apartados del enunciado -> secciones de este documento:
+%   1 Portada ............ bloque de título + encabezado institucional
+%   2 Introducción ....... §1.1
+%   3 Objetivos .......... §1.2
+%   4 Arquitectura ....... §3.1
+%   5 Amenazas ........... §3.5
+%   6 Roles y permisos ... §3.2
+%   7 Matriz de acceso ... §3.3
+%   8 RBAC/ABAC/ReBAC .... §3.4
+%   9 Módulo identidades . §4.1
+%  10 Motor de autorización §4.2
+%  11 Autenticación/MFA .. §4.3
+%  12 Simulación IoT ..... §4.4
+%  13 Red y ACL .......... §4.5
+%  14 Auditoría .......... §4.6
+%  15 Plan de pruebas .... §5
+%  16 Despliegue ......... §6
+%  17 Evidencias ......... §6 y figuras del documento
+%  18 Análisis de seguridad §7
+%  19 Limitaciones ....... §7
+%  20 Conclusiones ....... §8
+%  21 Referencias ........ §9
+% ---------------------------------------------------------------------------
+\documentclass[10pt,letterpaper,twocolumn]{article}
+
+% --- Codificación, idioma y tipografía --------------------------------------
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[english]{babel}
+\usepackage{mathptmx}
+\usepackage{microtype}
+\setlength{\emergencystretch}{1.5em}
+
+% --- Márgenes compactos ------------------------------------------------------
+\usepackage[
+  letterpaper,
+  top=1.6cm, bottom=1.6cm, left=1.4cm, right=1.4cm,
+  columnsep=0.5cm, headheight=20pt
+]{geometry}
+
+% --- Tablas, figuras y color -------------------------------------------------
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage[font=small,labelfont=bf,justification=justified,skip=3pt]{caption}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric}
+
+% --- Bibliografía (APA vía BibTeX) ------------------------------------------
+\usepackage[numbers,sort&compress]{natbib}
+\bibliographystyle{plainnat}
+\renewcommand{\bibfont}{\raggedright\small}
+
+% --- Enlaces -----------------------------------------------------------------
+\usepackage[
+  colorlinks=true, linkcolor=black, citecolor=black, urlcolor=blue!55!black
+]{hyperref}
+\hypersetup{
+  pdftitle={Design and Implementation of an Integral Access Control Platform in Microsoft Azure},
+  pdfauthor={Gonzalez Flores, Sanchez Morales, Perez Romero, Perez Rodriguez, Perez Garcia},
+  pdfsubject={Control and Access of Systems - BUAP FCC}
+}
+
+% --- Ajustes de compacidad ---------------------------------------------------
+\clubpenalty=10000
+\widowpenalty=10000
+\displaywidowpenalty=10000
+\setlist{topsep=1pt, itemsep=1pt, parsep=0pt, leftmargin=*}
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.05}
+
+\titleformat{\section}{\normalfont\bfseries\large\scshape}{\thesection.}{0.5em}{}
+\titlespacing*{\section}{0pt}{6pt}{2pt}
+\titleformat{\subsection}{\normalfont\bfseries\small}{\thesubsection.}{0.4em}{}
+\titlespacing*{\subsection}{0pt}{4pt}{2pt}
+\titleformat{\subsubsection}{\normalfont\bfseries\footnotesize}{\thesubsubsection.}{0.4em}{}
+\titlespacing*{\subsubsection}{0pt}{3pt}{1pt}
+
+% --- Encabezado y pie --------------------------------------------------------
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[C]{%
+  \small\bfseries BENEMÉRITA UNIVERSIDAD AUTÓNOMA DE PUEBLA\\
+  \scriptsize\normalfont Facultad de Ciencias de la Computación / Ingeniería en Ciberseguridad / Control y Acceso de Sistemas}
+\fancyfoot[C]{\scriptsize BUAP \quad $\cdot$ \quad PROYECTO FINAL \quad $\cdot$ \quad Page \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0.4pt}
+
+% --- Rutas de evidencias -----------------------------------------------------
+\graphicspath{{figuras/}}
+
+% ============================================================================
+% MACROS DE ANDAMIAJE (eliminar al terminar la redacción)
+% ============================================================================
+\newcommand{\pendiente}[1]{\textcolor{red!65!black}{\textbf{[TBD:} #1\textbf{]}}}
+
+\newcommand{\evidenciaPendiente}[2]{%
+  \begin{center}
+    \fcolorbox{black!55}{black!4}{%
+      \parbox{0.94\linewidth}{%
+        \scriptsize\textbf{[Evidence pending --- #1]}\\[1pt]
+        \scriptsize\textit{#2}%
+      }%
+    }%
+  \end{center}
+}
+
+\newcommand{\figuraPendiente}[2]{%
+  \begin{figure}[H]
+    \centering
+    \fcolorbox{black!35}{black!4}{%
+      \parbox[c][3.6cm][c]{0.92\linewidth}{%
+        \centering\scriptsize\textbf{[Figure pending]}\\[2pt]
+        \scriptsize\textit{Diagram/screenshot to be produced}%
+      }%
+    }
+    \caption{#1}
+    \label{#2}
+  \end{figure}
+}
+
+
+% ============================================================================
+% TÍTULO, AUTORES Y ABSTRACT (bloque a todo el ancho, sin portada)
+% ============================================================================
+\begin{document}
+
+\twocolumn[{%
+  \begin{@twocolumnfalse}
+    \begin{center}
+      \vspace*{-0.4cm}
+      {\LARGE\bfseries Design and Implementation of an Integral\\[2pt]
+       Access Control Platform in Microsoft Azure\par}
+      \vspace{4pt}
+
+      {\small
+        Ubaldo Edgar González Flores \quad
+        Jesús Anthony Sánchez Morales \quad
+        Jezreel Pérez Romero\\[1pt]
+        Samuel Pérez Rodríguez \quad
+        Froylan Wenceslao Pérez García\par}
+      \vspace{2pt}
+      {\scriptsize Facultad de Ciencias de la Computación, BUAP $\cdot$
+       Control y Acceso de Sistemas $\cdot$ Prof. Enrique Morales Aguilar $\cdot$ December 6, 2026\par}
+    \end{center}
+
+    \vspace{2pt}
+    \hrule
+    \vspace{4pt}
+
+    \begin{abstract}
+      \noindent\small\textit{%
+      This project designs and implements an integral access control platform for a university
+      laboratory in Microsoft Azure. The platform manages identities, protected resources and
+      authorization policies for five profiles---administrator, professor, technician, student
+      and auditor---and combines role-based (RBAC), attribute-based (ABAC) and relationship-based
+      (ReBAC) models in a single decision engine that denies by default and explains every
+      decision. It includes identity and resource administration, simulated IoT devices, network
+      segmentation with ACLs and an audit module, and it is deployed as a static web application
+      on Azure. Fifteen functional and negative test cases verify that unauthorized operations are
+      blocked, including privilege escalation, disabled accounts, cross-segment access and audit
+      tampering. Limitations derived from the \textit{Azure for Students} subscription are
+      documented together with the proposed hardening for a production environment.}
+    \end{abstract}
+    \vspace{2pt}
+    \hrule
+  \end{@twocolumnfalse}%
+}]
+
+% ============================================================================
+% 1. INTRODUCCIÓN Y OBJETIVOS
+% ============================================================================
+\section{Introduction}
+\label{sec:introduction}
+
+\subsection{Problem Statement}
+\label{sec:problem}
+
+\pendiente{Context: a university laboratory with computers, servers, network devices and IoT
+devices; every identity needs different privileges, and access must be decided from the
+identity, its role, the resource and the context. Close with the question the platform
+answers: should this access request be authorized or denied?}
+
+\subsection{Objectives}
+\label{sec:objectives}
+
+\noindent\textbf{General:} \pendiente{design, implement and deploy an access control platform
+that integrates authorization models, identity management, auditing and security mechanisms
+on Microsoft Azure.}
+
+\noindent\textbf{Specific:}
+\begin{itemize}
+  \item \pendiente{Access control architecture and module design.}
+  \item \pendiente{Identity and resource administration module.}
+  \item \pendiente{RBAC for the five profiles.}
+  \item \pendiente{ABAC rules and at least one ReBAC scenario.}
+  \item \pendiente{Authorization engine with default deny and decision logging.}
+  \item \pendiente{IoT simulation and network segmentation with ACLs.}
+  \item \pendiente{Authentication flow and MFA considerations.}
+  \item \pendiente{Azure deployment and functional/negative testing.}
+\end{itemize}
+
+% ============================================================================
+% 2. ANTECEDENTES
+% ============================================================================
+\section{Background}
+\label{sec:background}
+
+\subsection{Cloud Computing and Microsoft Azure}
+\label{sec:azure}
+
+Microsoft Azure is the cloud computing platform of Microsoft: it allows building, testing,
+deploying and managing applications and services over a global network of data centers, with
+more than 200 products and 400 highly secure data centers in over 70 regions
+\citep{microsoft_what_is_azure}. Its main characteristics are global infrastructure and high
+availability (low latency and operational continuity), flexible service models (IaaS, PaaS,
+SaaS and hybrid scenarios), a broad catalog that includes artificial intelligence services,
+elasticity with pay-as-you-go billing, support for Windows and Linux ecosystems (Kubernetes,
+PostgreSQL, MySQL, Redis, MongoDB) and integrated security, backup and compliance controls
+\citep{gektec_azure}.
+
+\subsection{Identities and Microsoft Entra ID}
+\label{sec:entra}
+
+Microsoft Entra ID is the cloud-based identity and access management (IAM) service of
+Microsoft. It verifies who a user, an application or an agent is and which resources it may
+use, as part of a Zero Trust security strategy \citep{microsoft_entra_id}. In this project it is
+the reference identity provider: the platform does not store or validate credentials itself,
+it consumes the identity asserted by the provider and then applies its own authorization rules.
+
+\subsection{Authentication versus Authorization}
+\label{sec:authn-authz}
+
+Authentication relies on credentials---passwords, fingerprint scans or security tokens---that
+the subject presents to prove it is who it claims to be; it is normally a prerequisite for
+authorization, because a system must know who the user is before granting access
+\citep{ibm_authn_authz}. Authorization, in turn, uses permissions that describe what each
+identity may do inside a given resource: read, create, update or delete. This separation is the
+foundation of the platform, where authentication is delegated to the identity provider and
+authorization is decided by the project's own engine.
+
+\subsection{Azure RBAC, Roles and Scopes}
+\label{sec:rbac-bg}
+
+Azure Role-Based Access Control (Azure RBAC) is the authorization system of Azure: it controls
+who has access to cloud resources, what they can do with them and which areas they can reach.
+It runs on Azure Resource Manager and is the mechanism through which the principle of least
+privilege is applied \citep{microsoft_rbac_overview,wetransact_rbac}. A role assignment is
+composed of three elements: the \emph{security principal} (user, group, service principal or
+managed identity that requests access), the \emph{role definition} (allowed or denied actions,
+either built-in or custom) and the \emph{scope} (the level at which the permission applies)
+\citep{microsoft_rbac_overview}.
+
+The built-in roles used as reference are \emph{Owner}, with full control over resources and the
+ability to assign or revoke roles; \emph{Contributor}, which can create, configure and manage
+resources but cannot modify permissions; and \emph{Reader}, with read-only access
+\citep{ibm_rbac}. Scopes are organized in a parent-child hierarchy with four levels---management
+group, subscription, resource group and individual resource---where lower levels inherit the
+permissions granted above them; restricting the scope also restricts how many resources are at
+risk if the principal is compromised \citep{microsoft_rbac_scope}.
+
+\subsection{Least Privilege, Auditing and Plane Separation}
+\label{sec:least-privilege}
+
+The principle of least privilege states that an identity should have only the access strictly
+required for its responsibilities, and nothing more: the greater the access, the greater the
+negative impact if the account is compromised or becomes an insider threat
+\citep{cloudflare_least_privilege}. Granting excessive permissions widens the attack surface and
+enables lateral movement and privilege escalation after a phishing or credential-theft incident;
+it also hinders detection, because malicious actions executed from legitimate accounts do not
+generate denied-access alerts, and it lets compromised non-human identities (service accounts,
+API keys, agents) propagate damage at machine speed \citep{telefonica_control_accesos}.
+
+Microsoft Entra ID audit logs record the changes made in the tenant---including system, user and
+guest activity---and answer what changed, who changed it and when: account and password
+modifications, groups and group owners, license assignments, application and service principal
+changes, and directory role or policy updates \citep{microsoft_entra_audit_logs}. Finally,
+permissions are separated by plane: \emph{management} (control-plane) permissions allow
+creating, configuring and deleting resources, while \emph{data} (data-plane) permissions allow
+reading and writing the content stored inside them, such as blobs or table rows
+\citep{microsoft_control_data_plane}. The distinction between administrative and regular-user
+permissions follows the same idea at the application level \citep{ugreen_permisos}.
+
+% ============================================================================
+% 3. ARQUITECTURA Y DISEÑO
+% ============================================================================
+\section{Architecture and Design}
+\label{sec:architecture}
+
+\subsection{System Architecture}
+\label{sec:architecture-diagram}
+
+\pendiente{Describe the seven components of the assignment (interface, identities,
+authorization engine, resources, auditing, network/IoT, deployment) and the flow of a request.
+Justify the selected stack and libraries.}
+
+\figuraPendiente{General architecture and access-request flow.}{fig:architecture}
+
+\subsection{Roles and Permissions}
+\label{sec:roles}
+
+\pendiente{Define the five profiles and justify every granted or denied permission; document
+the separation of duties between administration and audit.}
+
+\begin{table}[H]
+  \centering
+  \caption{Roles defined for the platform.}
+  \label{tab:roles}
+  \scriptsize
+  \begin{tabularx}{\linewidth}{@{}l X@{}}
+    \toprule
+    \textbf{Role} & \textbf{Responsibility and key permissions} \\
+    \midrule
+    Administrator & -- \\
+    Professor     & -- \\
+    Technician    & -- \\
+    Student       & -- \\
+    Auditor       & -- \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Access Matrix}
+\label{sec:matrix}
+
+\pendiente{Fill the matrix and justify each denial; use the same operation names in the code.}
+
+\begin{table}[H]
+  \centering
+  \caption{Access matrix: roles against operations.}
+  \label{tab:matrix}
+  \scriptsize
+  \setlength{\tabcolsep}{2.5pt}
+  \begin{tabular}{@{}l ccccc@{}}
+    \toprule
+    \textbf{Operation} & \textbf{Adm.} & \textbf{Prof.} & \textbf{Tech.} & \textbf{Stud.} & \textbf{Aud.} \\
+    \midrule
+    Consult users        & & & & & \\
+    Create users         & & & & & \\
+    Modify users         & & & & & \\
+    Delete users         & & & & & \\
+    Consult resources    & & & & & \\
+    Modify resources     & & & & & \\
+    Authorize requests   & & & & & \\
+    Consult audit        & & & & & \\
+    Modify policies      & & & & & \\
+    Manage devices       & & & & & \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Policies: RBAC, ABAC and ReBAC}
+\label{sec:policies}
+
+\pendiente{Describe the evaluation order. RBAC decides the base permission; ABAC adds
+contextual conditions (department, schedule, account state, device trust); ReBAC resolves
+relationships between users and resources.}
+
+\noindent\textbf{ABAC (minimum four rules):}
+\begin{enumerate}
+  \item \pendiente{Rule 1.}
+  \item \pendiente{Rule 2.}
+  \item \pendiente{Rule 3.}
+  \item \pendiente{Rule 4.}
+\end{enumerate}
+
+\noindent\textbf{ReBAC:} \pendiente{A professor administers only the academic groups he is
+responsible for, never the resources of other professors.}
+
+\subsection{Threat Model}
+\label{sec:threats}
+
+\pendiente{Complete impact and mitigation for each threat and add the risks found during
+testing. Cite \citet{nist_sp_800_162} for the ABAC model.}
+
+\begin{table*}[t]
+  \centering
+  \caption{Threats and risks of the platform.}
+  \label{tab:threats}
+  \small
+  \begin{tabularx}{\linewidth}{@{}l X X X@{}}
+    \toprule
+    \textbf{ID} & \textbf{Threat} & \textbf{Impact} & \textbf{Control / mitigation} \\
+    \midrule
+    A01 & Unauthorized access to a resource & -- & -- \\
+    A02 & Privilege escalation & -- & -- \\
+    A03 & Identity spoofing & -- & -- \\
+    A04 & Unauthorized policy modification & -- & -- \\
+    A05 & Deletion or alteration of records & -- & -- \\
+    A06 & Access from an unauthorized network segment & -- & -- \\
+    A07 & \pendiente{additional threat} & -- & -- \\
+    \bottomrule
+  \end{tabularx}
+\end{table*}
+
+% ============================================================================
+% 4. IMPLEMENTACIÓN
+% ============================================================================
+\section{Implementation}
+\label{sec:implementation}
+
+\subsection{Identity Module}
+\label{sec:impl-identities}
+
+\pendiente{Data model (id, name, role, department, account state, registration date), CRUD
+operations and the controls that prevent non-administrative users from modifying identities
+or role assignments. Never store plaintext passwords or real credentials.}
+
+\evidenciaPendiente{Identity module}{Screenshots of registration, query, modification,
+enable/disable and role assignment, plus authorization tests.}
+
+\subsection{Authorization Engine}
+\label{sec:impl-engine}
+
+\pendiente{Describe the evaluation algorithm and the response structure (result plus the rule
+that produced it). Show that knowing a resource identifier does not grant access.}
+
+\evidenciaPendiente{Authorization engine}{Source code, rule explanation and
+ALLOWED/DENIED decision captures.}
+
+\subsection{Authentication and MFA}
+\label{sec:impl-auth}
+
+\pendiente{Identity provider, authentication flow, how the authenticated user is identified,
+additional factors, behavior on failed authentication, and the limitation if MFA cannot be
+configured on the available account (with the proposed technical configuration).}
+
+\figuraPendiente{Authentication flow.}{fig:auth-flow}
+
+\subsection{IoT Simulation}
+\label{sec:impl-iot}
+
+\pendiente{At least three simulated devices (electronic lock, access sensor, monitoring
+equipment) with identifier, type, location, state, access level and permissions. Document
+the five required tests.}
+
+\begin{table}[H]
+  \centering
+  \caption{Simulated IoT devices.}
+  \label{tab:iot}
+  \scriptsize
+  \begin{tabularx}{\linewidth}{@{}p{0.7cm} p{1.8cm} p{1.5cm} p{1.1cm} X@{}}
+    \toprule
+    \textbf{ID} & \textbf{Type} & \textbf{Location} & \textbf{State} & \textbf{Permissions} \\
+    \midrule
+    -- & -- & -- & -- & -- \\
+    -- & -- & -- & -- & -- \\
+    -- & -- & -- & -- & -- \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Network Segmentation and ACLs}
+\label{sec:impl-network}
+
+\pendiente{Represent VLAN 10 (management), 20 (professors), 30 (students), 40 (IoT) and
+50 (servers); define the ACLs that forbid students from the management segment and IoT
+devices from administrative equipment, and show allowed and denied communication tests.}
+
+\figuraPendiente{Network segmentation (VLAN 10--50) and ACL rules.}{fig:network}
+
+\subsection{Audit Module}
+\label{sec:impl-audit}
+
+\pendiente{Event fields (id, timestamp, identity, resource, operation, result, reason), the
+eight event types, filters by user/date/resource/result, and the mechanism that prevents a
+read-only user from altering or deleting records.}
+
+\evidenciaPendiente{Audit module}{Audit interface with applied filters and protection tests.}
+
+% ============================================================================
+% 5. PRUEBAS Y RESULTADOS
+% ============================================================================
+\section{Testing and Results}
+\label{sec:testing}
+
+\pendiente{Complete the obtained result, evidence and conclusion of each case. Every test ran
+only against the application, accounts and devices created by the team.}
+
+\begin{table*}[t]
+  \centering
+  \caption{Test plan and results (P01--P15).}
+  \label{tab:tests}
+  \small
+  \begin{tabularx}{\linewidth}{@{}l X l l X@{}}
+    \toprule
+    \textbf{ID} & \textbf{Scenario} & \textbf{Expected} & \textbf{Obtained} & \textbf{Evidence} \\
+    \midrule
+    P01 & Student consults an allowed resource & Allowed & -- & -- \\
+    P02 & Student modifies policies & Denied & -- & -- \\
+    P03 & Technician modifies an assigned device & Allowed & -- & -- \\
+    P04 & Technician modifies a foreign device & Denied & -- & -- \\
+    P05 & Auditor consults records & Allowed & -- & -- \\
+    P06 & Auditor deletes records & Denied & -- & -- \\
+    P07 & Disabled user requests access & Denied & -- & -- \\
+    P08 & Student accesses the management VLAN & Denied & -- & -- \\
+    P09 & IoT device performs an authorized operation & Allowed & -- & -- \\
+    P10 & IoT device tries to access management & Denied & -- & -- \\
+    P11 & Unauthenticated user requests a protected resource & Denied & -- & -- \\
+    P12 & Professor accesses another group's resource & Per ReBAC & -- & -- \\
+    P13 & User accesses outside the allowed schedule & Denied & -- & -- \\
+    P14 & User attempts privilege escalation & Denied & -- & -- \\
+    P15 & User requests a nonexistent resource & Denied & -- & -- \\
+    \bottomrule
+  \end{tabularx}
+\end{table*}
+
+% ============================================================================
+% 6. DESPLIEGUE
+% ============================================================================
+\section{Azure Deployment}
+\label{sec:deployment}
+
+\pendiente{Reserved account from Practice 10, GitHub repository, Static Web Apps on the Free
+plan (or a justified free alternative), branch and build parameters, public URL, and a new
+run of the authorization tests against the deployed version. Do not enable paid services or
+register a payment method.}
+
+\evidenciaPendiente{Deployment}{Service configuration, GitHub connection, public URL and the
+deployed application running in an external browser. Screenshots must have personal data
+sanitized.}
+
+% ============================================================================
+% 7. ANÁLISIS DE SEGURIDAD Y LIMITACIONES
+% ============================================================================
+\section{Security Analysis and Limitations}
+\label{sec:security}
+
+\pendiente{Map each security principle (default deny, least privilege, separation of duties,
+identity validation, per-operation authorization, event logging, credential protection,
+anti-escalation, input validation, authn/authz separation) to what was implemented, what was
+simulated and what is proposed for production. Cite \citet{microsoft_caf_manage_access}.}
+
+\pendiente{Document the limitations already observed in Practice 10: \texttt{HTTP 401} on the
+institutional Entra ID tenant, unregistered resource providers and regional availability in
+the \textit{Azure for Students} subscription.}
+
+% ============================================================================
+% 8. CONCLUSIONES
+% ============================================================================
+\section{Conclusions}
+\label{sec:conclusions}
+
+% Cada integrante responde: modelo más adecuado; diferencias al combinar RBAC/ABAC/ReBAC;
+% dificultades del motor; riesgos hallados; importancia del mínimo privilegio; ventajas y
+% limitaciones de Azure; cambios para producción.
+
+\subsection{Ubaldo Edgar González Flores}
+\pendiente{Individual conclusion answering the seven questions of the assignment.}
+
+\subsection{Jesús Anthony Sánchez Morales}
+\pendiente{Individual conclusion answering the seven questions of the assignment.}
+
+\subsection{Jezreel Pérez Romero}
+\pendiente{Individual conclusion answering the seven questions of the assignment.}
+
+\subsection{Samuel Pérez Rodríguez}
+\pendiente{Individual conclusion answering the seven questions of the assignment.}
+
+\subsection{Froylan Wenceslao Pérez García}
+\pendiente{Individual conclusion answering the seven questions of the assignment.}
+
+% ============================================================================
+% 9. REFERENCIAS
+% ============================================================================
+\section{References}
+\label{sec:references}
+
+\nocite{*}
+\bibliography{references}
+
+% ============================================================================
+% USO DE INTELIGENCIA ARTIFICIAL
+% ============================================================================
+\section*{AI Usage Statement}
+\small
+The use of Artificial Intelligence was limited to aspects such as the generation of diagrams
+as code, writing and English translation, and the design and structuring of the LaTeX
+document. All technical content, collected evidence, experimental results and conclusions are
+entirely original work by the authors.
+
+\end{document}
