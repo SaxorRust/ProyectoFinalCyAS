@@ -1,0 +1,26 @@
+{
+  "name": "cyas-access-control-api",
+  "version": "1.0.0",
+  "description": "Backend API (Azure Functions v4) with PEP, PDP (RBAC/ABAC/ReBAC), IoT, ACL and Audit modules",
+  "main": "dist/src/index.js",
+  "scripts": {
+    "build": "tsc",
+    "watch": "tsc -w",
+    "dev": "tsx watch src/devServer.ts",
+    "start": "npm run build && node dist/src/devServer.js",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@azure/functions": "^4.6.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

@@ -1,0 +1,162 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { runSecurityTestSuite } from '../engine/securityTests';
+import { evaluateIotOperation } from '../engine/pdpEngine';
+import { handleApiRequest } from '../router';
+import { getStore, resetStore } from '../store/memoryStore';
+import { DEMO_MFA_CODE } from '../store/seedData';
+
+async function loginAs(correo: string, withMfa = true): Promise<string> {
+  const res = await handleApiRequest({
+    method: 'POST',
+    path: '/api/auth/login',
+    query: {},
+    headers: {},
+    body: {
+      correo,
+      password: 'LabDemo#2026',
+      mfaCode: withMfa ? DEMO_MFA_CODE : undefined,
+    },
+  });
+  expect(res.status).toBe(200);
+  return (res.body as { token: string }).token;
+}
+
+describe('Suite de pruebas de seguridad CyAS (P01–P15 + PEP + IoT + Auditoría)', () => {
+  beforeEach(() => {
+    resetStore();
+  });
+
+  it('ejecuta y aprueba los 15 casos de prueba obligatorios (P01–P15)', () => {
+    const results = runSecurityTestSuite();
+    expect(results).toHaveLength(15);
+    for (const tc of results) {
+      expect(tc.exito, `Fallo en ${tc.id} (${tc.escenario}): ${tc.motivo}`).toBe(true);
+      expect(tc.resultadoObtenido).toBe(tc.resultadoEsperado);
+    }
+  });
+
+  it('autenticación y MFA: requiere MFA para perfiles habilitados y bloquea cuentas deshabilitadas', async () => {
+    // 1. Admin sin MFA devuelve mfaRequired
+    const step1 = await handleApiRequest({
+      method: 'POST',
+      path: '/api/auth/login',
+      query: {},
+      headers: {},
+      body: { correo: 'admin.lab@demo.buap.edu', password: 'LabDemo#2026' },
+    });
+    expect(step1.status).toBe(200);
+    expect((step1.body as { mfaRequired?: boolean }).mfaRequired).toBe(true);
+
+    // 2. Código MFA incorrecto -> 401
+    const badMfa = await handleApiRequest({
+      method: 'POST',
+      path: '/api/auth/login',
+      query: {},
+      headers: {},
+      body: { correo: 'admin.lab@demo.buap.edu', password: 'LabDemo#2026', mfaCode: '000000' },
+    });
+    expect(badMfa.status).toBe(401);
+
+    // 3. Cuenta deshabilitada -> 403
+    const disabled = await handleApiRequest({
+      method: 'POST',
+      path: '/api/auth/login',
+      query: {},
+      headers: {},
+      body: { correo: 'estudiante.inactivo@demo.buap.edu', password: 'LabDemo#2026' },
+    });
+    expect(disabled.status).toBe(403);
+  });
+
+  it('PEP en servidor: bloquea escalamiento de privilegios y modificación de políticas desde estudiante (P02, P14)', async () => {
+    const studentToken = await loginAs('estudiante.cyas@demo.buap.edu', false);
+
+    // Intento de modificar políticas -> 403
+    const policyAttempt = await handleApiRequest({
+      method: 'PATCH',
+      path: '/api/policies',
+      query: {},
+      headers: { authorization: `Bearer ${studentToken}` },
+      body: { type: 'ABAC', id: 'ABAC-02', activa: false },
+    });
+    expect(policyAttempt.status).toBe(403);
+
+    // Intento de auto-asignarse rol ADMINISTRADOR -> 403
+    const escalationAttempt = await handleApiRequest({
+      method: 'PATCH',
+      path: '/api/users/usr-stud-01',
+      query: {},
+      headers: { authorization: `Bearer ${studentToken}` },
+      body: { rol: 'ADMINISTRADOR' },
+    });
+    expect(escalationAttempt.status).toBe(403);
+  });
+
+  it('Auditoría inmutable: bloquea eliminación de registros incluso para Auditor y Administrador (P06)', async () => {
+    const auditorToken = await loginAs('auditor.fcc@demo.buap.edu', true);
+    const adminToken = await loginAs('admin.lab@demo.buap.edu', true);
+
+    const audDel = await handleApiRequest({
+      method: 'DELETE',
+      path: '/api/audit',
+      query: {},
+      headers: { authorization: `Bearer ${auditorToken}` },
+      body: null,
+    });
+    expect(audDel.status).toBe(403);
+
+    const admDel = await handleApiRequest({
+      method: 'DELETE',
+      path: '/api/audit',
+      query: {},
+      headers: { authorization: `Bearer ${adminToken}` },
+      body: null,
+    });
+    expect(admDel.status).toBe(403);
+
+    // Debe haber quedado registrado el intento en la bitácora
+    const store = getStore();
+    expect(store.auditLog.some((e) => e.reglaId === 'AUDIT-IMMUTABLE')).toBe(true);
+  });
+
+  it('Simulación IoT (Parte 7): ejecuta las 5 pruebas obligatorias', async () => {
+    // 1. Usuario autorizado abre cerradura
+    const t1 = evaluateIotOperation({
+      identidadId: 'usr-prof-01',
+      deviceId: 'IOT-LOCK-01',
+      iotOperacion: 'ABRIR_CERRADURA',
+    });
+    expect(t1.decision).toBe('PERMITIDO');
+
+    // 2. Usuario sin permisos intenta activar dispositivo
+    const t2 = evaluateIotOperation({
+      identidadId: 'usr-stud-01',
+      deviceId: 'IOT-LOCK-01',
+      iotOperacion: 'ACTIVAR_DISPOSITIVO',
+    });
+    expect(t2.decision).toBe('DENEGADO');
+
+    // 3. Dispositivo deshabilitado intenta operar
+    const store = getStore();
+    const lock = store.iotDevices.find((d) => d.id === 'IOT-LOCK-01')!;
+    lock.estado = 'DESHABILITADO';
+    const t3 = evaluateIotOperation({
+      identidadId: 'usr-prof-01',
+      deviceId: 'IOT-LOCK-01',
+      iotOperacion: 'ABRIR_CERRADURA',
+    });
+    expect(t3.decision).toBe('DENEGADO');
+    expect(t3.reglaId).toBe('ABAC-04-DEV-DISABLED');
+
+    // 4. Administrador modifica permisos de dispositivo
+    const t4 = evaluateIotOperation({
+      identidadId: 'usr-admin-01',
+      deviceId: 'IOT-LOCK-01',
+      iotOperacion: 'MODIFICAR_PERMISOS',
+    });
+    expect(t4.decision).toBe('PERMITIDO');
+
+    // 5. Operación no autorizada quedó registrada en auditoría
+    expect(store.auditLog.some((e) => e.recurso === 'IOT-LOCK-01' && e.resultado === 'DENEGADO')).toBe(true);
+  });
+});

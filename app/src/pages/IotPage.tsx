@@ -1,0 +1,208 @@
+import React, { useEffect, useState } from 'react';
+import { Cpu, Lock, Power, ShieldCheck, ShieldOff } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { apiFetch } from '../services/api';
+import { AuthorizationDecision, IotDevice } from '../types/models';
+import { DecisionBanner } from '../components/DecisionBanner';
+
+export const IotPage: React.FC = () => {
+  const { user } = useAuth();
+  const [devices, setDevices] = useState<IotDevice[]>([]);
+  const [decision, setDecision] = useState<AuthorizationDecision | null>(null);
+
+  const isAdmin = user?.rol === 'ADMINISTRADOR';
+
+  const loadDevices = async () => {
+    const res = await apiFetch<{ devices?: IotDevice[] }>('/iot');
+    if (res.ok && res.data.devices) setDevices(res.data.devices);
+  };
+
+  useEffect(() => {
+    void loadDevices();
+  }, []);
+
+  const runAction = async (deviceId: string, iotOperacion: string, identidadId?: string) => {
+    const res = await apiFetch<{ decision?: AuthorizationDecision }>(`/iot/${deviceId}/action`, {
+      method: 'POST',
+      body: { iotOperacion, identidadId },
+    });
+    if (res.data.decision) setDecision(res.data.decision);
+    await loadDevices();
+  };
+
+  const toggleDeviceField = async (device: IotDevice, patch: Partial<IotDevice>) => {
+    const res = await apiFetch<{ device?: IotDevice; decision?: AuthorizationDecision }>(
+      `/iot/${device.id}`,
+      {
+        method: 'PATCH',
+        body: patch,
+      }
+    );
+    if (res.data.decision) setDecision(res.data.decision);
+    await loadDevices();
+  };
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h2 className="text-xl font-bold">Simulación de dispositivos IoT — VLAN 40 (Parte 7)</h2>
+        <p className="text-sm text-slate-400">
+          Cerradura electrónica, sensor de acceso y equipo de monitoreo con evaluación de permisos, estado y confiabilidad (ABAC-04).
+        </p>
+      </div>
+
+      {/* Accesos rápidos a las 5 pruebas de la Parte 7 */}
+      {isAdmin && (
+        <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
+          <div className="text-xs font-semibold text-indigo-300">
+            Pruebas rápidas obligatorias (Parte 7)
+          </div>
+          <div className="mt-2.5 flex flex-wrap gap-2">
+            <button
+              onClick={() => void runAction('IOT-LOCK-01', 'ABRIR_CERRADURA', 'usr-prof-01')}
+              className="rounded-lg border border-emerald-500/40 bg-emerald-950/30 px-2.5 py-1 text-xs text-emerald-200 hover:bg-emerald-900/40"
+            >
+              1. Profesor abre cerradura (P09)
+            </button>
+            <button
+              onClick={() => void runAction('IOT-LOCK-01', 'ACTIVAR_DISPOSITIVO', 'usr-stud-01')}
+              className="rounded-lg border border-rose-500/40 bg-rose-950/30 px-2.5 py-1 text-xs text-rose-200 hover:bg-rose-900/40"
+            >
+              2. Estudiante intenta activar cerradura
+            </button>
+            <button
+              onClick={() => void runAction('IOT-LOCK-01', 'MODIFICAR_PERMISOS', 'usr-admin-01')}
+              className="rounded-lg border border-indigo-500/40 bg-indigo-950/30 px-2.5 py-1 text-xs text-indigo-200 hover:bg-indigo-900/40"
+            >
+              4. Admin modifica permisos de dispositivo
+            </button>
+          </div>
+        </div>
+      )}
+
+      <DecisionBanner decision={decision} />
+
+      <div className="grid gap-4 lg:grid-cols-3">
+        {devices.map((d) => (
+          <div key={d.id} className="flex flex-col justify-between rounded-xl border border-slate-800 bg-slate-900/70 p-5">
+            <div>
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  {d.tipo === 'CERRADURA_ELECTRONICA' ? (
+                    <Lock className="h-5 w-5 text-amber-400" />
+                  ) : (
+                    <Cpu className="h-5 w-5 text-sky-400" />
+                  )}
+                  <div>
+                    <h3 className="text-sm font-semibold text-slate-100">{d.nombre}</h3>
+                    <div className="font-mono text-[11px] text-slate-400">
+                      {d.id} · VLAN {d.vlanId}
+                    </div>
+                  </div>
+                </div>
+                <span
+                  className={`rounded px-2 py-0.5 text-[10px] font-semibold ${
+                    d.estado === 'ACTIVO'
+                      ? 'bg-emerald-500/20 text-emerald-300'
+                      : 'bg-rose-500/20 text-rose-300'
+                  }`}
+                >
+                  {d.estado}
+                </span>
+              </div>
+
+              <div className="mt-3 space-y-1 text-xs text-slate-300">
+                <div>
+                  <span className="text-slate-400">Ubicación:</span> {d.ubicacion}
+                </div>
+                <div>
+                  <span className="text-slate-400">Nivel de acceso:</span> {d.nivelAcceso}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-slate-400">Confiabilidad:</span>
+                  {d.confiable ? (
+                    <span className="flex items-center gap-1 text-emerald-300">
+                      <ShieldCheck className="h-3.5 w-3.5" /> Confiable
+                    </span>
+                  ) : (
+                    <span className="flex items-center gap-1 text-rose-300">
+                      <ShieldOff className="h-3.5 w-3.5" /> No confiable
+                    </span>
+                  )}
+                </div>
+                <div>
+                  <span className="text-slate-400">Roles permitidos:</span>{' '}
+                  <span className="font-mono text-[11px] text-indigo-300">
+                    {d.rolesPermitidos.join(', ')}
+                  </span>
+                </div>
+                {d.ultimoEvento && (
+                  <div className="rounded bg-slate-950/70 p-2 text-[11px] text-slate-400">
+                    Último evento: {d.ultimoEvento}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="mt-4 space-y-2 border-t border-slate-800 pt-3">
+              <div className="flex flex-wrap gap-2">
+                {d.tipo === 'CERRADURA_ELECTRONICA' && (
+                  <button
+                    onClick={() => void runAction(d.id, 'ABRIR_CERRADURA')}
+                    className="flex-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500"
+                  >
+                    Abrir cerradura
+                  </button>
+                )}
+                {d.tipo === 'SENSOR_ACCESO' && (
+                  <button
+                    onClick={() => void runAction(d.id, 'LEER_SENSOR')}
+                    className="flex-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500"
+                  >
+                    Leer sensor
+                  </button>
+                )}
+                {d.tipo === 'EQUIPO_MONITOREO' && (
+                  <button
+                    onClick={() => void runAction(d.id, 'CONSULTAR_MONITOREO')}
+                    className="flex-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500"
+                  >
+                    Consultar monitoreo
+                  </button>
+                )}
+                <button
+                  onClick={() => void runAction(d.id, 'ACTIVAR_DISPOSITIVO')}
+                  className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-700"
+                >
+                  Activar
+                </button>
+              </div>
+
+              {isAdmin && (
+                <div className="flex gap-2">
+                  <button
+                    onClick={() =>
+                      void toggleDeviceField(d, {
+                        estado: d.estado === 'ACTIVO' ? 'DESHABILITADO' : 'ACTIVO',
+                      })
+                    }
+                    className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-[11px] text-slate-300 hover:border-amber-500"
+                  >
+                    <Power className="h-3 w-3" />
+                    {d.estado === 'ACTIVO' ? 'Deshabilitar' : 'Habilitar'}
+                  </button>
+                  <button
+                    onClick={() => void toggleDeviceField(d, { confiable: !d.confiable })}
+                    className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-[11px] text-slate-300 hover:border-rose-500"
+                  >
+                    {d.confiable ? 'Marcar no confiable' : 'Marcar confiable'}
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
