@@ -190,29 +190,24 @@
 \subsection{Problem Statement}
 \label{sec:problem}
 
-\pendiente{Context: a university laboratory with computers, servers, network devices and IoT
-devices; every identity needs different privileges, and access must be decided from the
-identity, its role, the resource and the context. Close with the question the platform
-answers: should this access request be authorized or denied?}
+A university computing laboratory operates heterogeneous assets—workstations, academic and administrative servers, core network switches, and IoT access-control devices—used simultaneously by administrators, professors, technicians, students, and auditors. Granting uniform privileges across all profiles violates the principle of least privilege and exposes critical infrastructure to unauthorized access, lateral movement, and audit tampering. Access decisions must therefore evaluate not only \emph{who} the user is, but also their institutional role, the requested resource and operation, contextual attributes (department, schedule, account status, device trust, and network segment), and explicit user-to-resource relationships. The platform developed in this project answers one core question for every protected operation: \emph{should this access request be authorized or denied, and under which exact rule?}
 
 \subsection{Objectives}
 \label{sec:objectives}
 
-\noindent\textbf{General:} \pendiente{design, implement and deploy an access control platform
-that integrates authorization models, identity management, auditing and security mechanisms
-on Microsoft Azure.}
+\noindent\textbf{General:} Design, implement, and deploy an integral access control platform on Microsoft Azure that combines role-based, attribute-based, and relationship-based authorization with identity management, IoT simulation, network segmentation (VLAN/ACL), and immutable auditing.
 
 \noindent\textbf{Specific:}
 \begin{itemize}
-  \item \pendiente{Access control architecture and module design.}
-  \item \pendiente{Identity and resource administration module.}
-  \item \pendiente{RBAC for the five profiles.}
-  \item \pendiente{ABAC rules and at least one ReBAC scenario.}
-  \item \pendiente{Authorization engine with default deny and decision logging.}
-  \item \pendiente{IoT simulation and network segmentation with ACLs.}
-  \item \pendiente{Authentication flow and MFA considerations.}
-  \item \pendiente{Azure deployment and functional/negative testing.}
+  \item Design a seven-component modular architecture separating UI, PEP/PDP server enforcement, and auditing.
+  \item Implement an identity and protected-resource administration module with server-side privilege checks.
+  \item Define and enforce a five-role RBAC access matrix over ten core operations.
+  \item Incorporate four contextual ABAC rules and two ReBAC relationship scenarios into a default-deny PDP.
+  \item Simulate IoT devices (electronic lock, access sensor, monitoring unit) and VLAN 10--50 segmentation with ACLs.
+  \item Integrate authentication with MFA verification and document Microsoft Entra ID limitations on \textit{Azure for Students}.
+  \item Deploy on Azure Static Web Apps (Free) via GitHub Actions and validate security with fifteen test cases (\texttt{P01--P15}).
 \end{itemize}
+
 
 % ============================================================================
 % 2. ANTECEDENTES
@@ -304,17 +299,28 @@ permissions follows the same idea at the application level \citep{ugreen_permiso
 \subsection{System Architecture}
 \label{sec:architecture-diagram}
 
-\pendiente{Describe the seven components of the assignment (interface, identities,
-authorization engine, resources, auditing, network/IoT, deployment) and the flow of a request.
-Justify the selected stack and libraries.}
+The platform is organized into seven decoupled components that keep administration, policy evaluation, and auditing strictly separated (Fig.~\ref{fig:architecture}):
+(1)~\textbf{User Interface} (\texttt{/app}): React~19, TypeScript, Vite, and Tailwind CSS single-page application exposing the eight required views (Dashboard, Users, Resources, Policies, Requests, Audit, Network/ACL, and IoT Devices).
+(2)~\textbf{Identity Module}: manages users, roles, departments, account status, permitted schedules, academic groups, assigned equipment, and VLAN membership.
+(3)~\textbf{Authorization Engine (PDP/PEP)}: server-side Policy Enforcement Point (\texttt{api/src/middleware/pep.ts}) and Policy Decision Point (\texttt{api/src/engine/pdpEngine.ts}) that intercept every protected HTTP operation and enforce deny-by-default decisions.
+(4)~\textbf{Resource Module}: represents protected workstations, servers, switches, and academic services with classification and ownership metadata.
+(5)~\textbf{Audit Module}: append-only event log (\texttt{api/src/store/memoryStore.ts}) recording every authentication, authorization, and administrative event without exposing destructive endpoints.
+(6)~\textbf{Network and IoT Module}: models VLANs 10--50, priority-ordered ACLs (\texttt{api/src/engine/aclEngine.ts}), and three simulated IoT devices on VLAN~40.
+(7)~\textbf{Deployment Environment}: Azure Static Web Apps (Free tier) with managed Azure Functions v4 (Node.js~22 / TypeScript) deployed via GitHub Actions \citep{microsoft_swa}.
 
-\figuraPendiente{General architecture and access-request flow.}{fig:architecture}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{arquitectura.jpg}
+  \caption{General system architecture and access-request flow through the server-side PEP and PDP.}
+  \label{fig:architecture}
+\end{figure}
+
+\noindent\textbf{Technology stack justification:} TypeScript end-to-end ensures shared, strongly typed contracts between the React frontend and the Azure Functions v4 backend. Managed Functions inside Azure Static Web Apps Free provide genuine server-side authorization enforcement at \$0 cost, avoiding the insecurity of client-only JavaScript checks. An in-memory seeded store with JSON/CSV export avoids registering additional paid or restricted Azure resource providers in \textit{Azure for Students}, while Vitest automates repeatable execution of all fifteen security test cases (\texttt{P01--P15}).
 
 \subsection{Roles and Permissions}
 \label{sec:roles}
 
-\pendiente{Define the five profiles and justify every granted or denied permission; document
-the separation of duties between administration and audit.}
+Five institutional profiles were defined under the principle of least privilege and separation of duties (Table~\ref{tab:roles}). Crucially, \emph{Administration} and \emph{Auditing} are separated: the \emph{Auditor} holds read-only visibility over identities, resources, and logs without being able to alter policies or delete records, while even the \emph{Administrator} cannot erase or tamper with the append-only audit log.
 
 \begin{table}[H]
   \centering
@@ -325,11 +331,11 @@ the separation of duties between administration and audit.}
     \toprule
     \textbf{Role} & \textbf{Responsibility and key permissions} \\
     \midrule
-    Administrator & -- \\
-    Professor     & -- \\
-    Technician    & -- \\
-    Student       & -- \\
-    Auditor       & -- \\
+    Administrator & Manages users, roles, resources, policies, and IoT permissions; consults audit logs (read-only, cannot delete). \\
+    Professor     & Consults academic resources (ABAC-02) and administers resources/requests only for owned academic groups (ReBAC-01). \\
+    Technician    & Consults and maintains only assigned equipment/IoT devices (ReBAC-02) within authorized work hours (ABAC-03). \\
+    Student       & Consults own profile and academic resources matching their department (ABAC-02); no administrative or policy rights. \\
+    Auditor       & Read-only inspection of users, resources, audit logs, and test results; blocked from any creation, edit, or deletion. \\
     \bottomrule
   \end{tabularx}
 \end{table}
@@ -337,28 +343,28 @@ the separation of duties between administration and audit.}
 \subsection{Access Matrix}
 \label{sec:matrix}
 
-\pendiente{Fill the matrix and justify each denial; use the same operation names in the code.}
+Table~\ref{tab:matrix} maps the five profiles against the ten core operations implemented verbatim in \texttt{api/src/store/seedData.ts}. Cells marked \texttt{No} are denied immediately at the RBAC layer to prevent privilege escalation, identity tampering, or policy weakening; conditional cells (\texttt{C}) require additional ABAC/ReBAC checks: \texttt{A1} (ABAC-02 department/classification), \texttt{A2} (ABAC-03 schedule), \texttt{R1} (ReBAC-01 academic group ownership), \texttt{R2} (ReBAC-02 assigned equipment), and \texttt{Self} (student own profile only).
 
 \begin{table}[H]
   \centering
-  \caption{Access matrix: roles against operations.}
+  \caption{Access matrix: roles against operations (\texttt{Yes}, \texttt{No}, or conditional \texttt{C}).}
   \label{tab:matrix}
   \scriptsize
-  \setlength{\tabcolsep}{2.5pt}
+  \setlength{\tabcolsep}{2.2pt}
   \begin{tabular}{@{}l ccccc@{}}
     \toprule
     \textbf{Operation} & \textbf{Adm.} & \textbf{Prof.} & \textbf{Tech.} & \textbf{Stud.} & \textbf{Aud.} \\
     \midrule
-    Consult users        & & & & & \\
-    Create users         & & & & & \\
-    Modify users         & & & & & \\
-    Delete users         & & & & & \\
-    Consult resources    & & & & & \\
-    Modify resources     & & & & & \\
-    Authorize requests   & & & & & \\
-    Consult audit        & & & & & \\
-    Modify policies      & & & & & \\
-    Manage devices       & & & & & \\
+    \texttt{CONSULTAR\_USUARIOS}        & Yes & C (R1)    & No       & C (Self) & Yes \\
+    \texttt{CREAR\_USUARIOS}            & Yes & No        & No       & No       & No  \\
+    \texttt{MODIFICAR\_USUARIOS}        & Yes & No        & No       & No       & No  \\
+    \texttt{ELIMINAR\_USUARIOS}         & Yes & No        & No       & No       & No  \\
+    \texttt{CONSULTAR\_RECURSOS}        & Yes & C (A1)    & C (R2)   & C (A1)   & Yes \\
+    \texttt{MODIFICAR\_RECURSOS}        & Yes & C (R1)    & C (R2+A2)& No       & No  \\
+    \texttt{AUTORIZAR\_SOLICITUDES}     & Yes & C (R1)    & No       & No       & No  \\
+    \texttt{CONSULTAR\_AUDITORIA}       & Yes & No        & No       & No       & Yes \\
+    \texttt{MODIFICAR\_POLITICAS}       & Yes & No        & No       & No       & No  \\
+    \texttt{ADMINISTRAR\_DISPOSITIVOS}  & Yes & No        & C (R2+A2)& No       & No  \\
     \bottomrule
   \end{tabular}
 \end{table}
@@ -366,43 +372,48 @@ the separation of duties between administration and audit.}
 \subsection{Policies: RBAC, ABAC and ReBAC}
 \label{sec:policies}
 
-\pendiente{Describe the evaluation order. RBAC decides the base permission; ABAC adds
-contextual conditions (department, schedule, account state, device trust); ReBAC resolves
-relationships between users and resources.}
+The PDP combines all three models sequentially under a strict \emph{deny-by-default} pipeline: (1)~authentication and active-account verification (\texttt{ABAC-01}); (2)~catalog existence check for the requested resource; (3)~base \texttt{RBAC} matrix lookup; (4)~contextual \texttt{ABAC} and network \texttt{ACL} evaluation; and (5)~\texttt{ReBAC} relationship verification. Failure at any layer short-circuits the pipeline, returns \texttt{DENIED} with the triggering rule ID, and appends an audit record.
 
-\noindent\textbf{ABAC (minimum four rules):}
+\noindent\textbf{ABAC policies (four rules):}
 \begin{enumerate}
-  \item \pendiente{Rule 1.}
-  \item \pendiente{Rule 2.}
-  \item \pendiente{Rule 3.}
-  \item \pendiente{Rule 4.}
+  \item \textbf{ABAC-01 (Active account \& valid session):} Unauthenticated requests or accounts with \texttt{estado = DESHABILITADO} are denied immediately.
+  \item \textbf{ABAC-02 (Department \& classification):} Students may access only \texttt{ACADEMICO}/\texttt{PUBLICO} resources belonging to their own department, never \texttt{RESTRINGIDO}/\texttt{CRITICO} assets.
+  \item \textbf{ABAC-03 (Authorized schedule):} Technicians and sensitive modification operations are permitted only within the user's configured time window (e.g., 08:00--18:00).
+  \item \textbf{ABAC-04 (Device trust \& VLAN/ACL):} Disabled or untrusted IoT devices cannot operate on restricted assets, and cross-VLAN requests must satisfy the ordered ACL rules.
 \end{enumerate}
 
-\noindent\textbf{ReBAC:} \pendiente{A professor administers only the academic groups he is
-responsible for, never the resources of other professors.}
+\noindent\textbf{ReBAC policies (two rules):}
+\begin{enumerate}
+  \item \textbf{ReBAC-01 (Academic group owner):} A professor may modify or authorize resources only for their assigned academic groups (e.g., \texttt{GRP-CYAS-101}), never another professor's group (\texttt{GRP-REDES-202}).
+  \item \textbf{ReBAC-02 (Assigned equipment):} A technician may maintain only workstations or IoT devices explicitly assigned to them (\texttt{RES-PC-LAB01}, \texttt{IOT-LOCK-01}), never third-party devices (\texttt{RES-PC-LAB02}).
+\end{enumerate}
 
 \subsection{Threat Model}
 \label{sec:threats}
 
-\pendiente{Complete impact and mitigation for each threat and add the risks found during
-testing. Cite \citet{nist_sp_800_162} for the ABAC model.}
+Following the ABAC security considerations of \citet{nist_sp_800_162} and the laboratory scenario, twelve threats (\texttt{A01--A12}) were identified and mapped to concrete technical controls (Table~\ref{tab:threats}).
 
 \begin{table*}[t]
   \centering
-  \caption{Threats and risks of the platform.}
+  \caption{Threats, severity, and mitigations implemented across the platform (\texttt{A01--A12}).}
   \label{tab:threats}
-  \small
-  \begin{tabularx}{\linewidth}{@{}l X X X@{}}
+  \scriptsize
+  \begin{tabularx}{\linewidth}{@{}l l l X X@{}}
     \toprule
-    \textbf{ID} & \textbf{Threat} & \textbf{Impact} & \textbf{Control / mitigation} \\
+    \textbf{ID} & \textbf{Threat} & \textbf{Severity} & \textbf{Laboratory scenario / impact} & \textbf{Control / mitigation} \\
     \midrule
-    A01 & Unauthorized access to a resource & -- & -- \\
-    A02 & Privilege escalation & -- & -- \\
-    A03 & Identity spoofing & -- & -- \\
-    A04 & Unauthorized policy modification & -- & -- \\
-    A05 & Deletion or alteration of records & -- & -- \\
-    A06 & Access from an unauthorized network segment & -- & -- \\
-    A07 & \pendiente{additional threat} & -- & -- \\
+    A01 & Unauthorized resource access & High & Unauthenticated, disabled, or cross-department user requests a protected or nonexistent resource. & Mandatory auth, default deny, active-account check (\texttt{ABAC-01}), resource existence check, RBAC/ABAC/ReBAC. \\
+    A02 & Privilege escalation & Critical & Student, technician, or auditor attempts to change roles or call admin endpoints directly. & Server-side PEP enforces RBAC on every \texttt{/api} route (\texttt{HTTP 403}); UI hiding is never trusted. \\
+    A03 & Identity spoofing & High & Attacker reuses weak credentials or forged tokens without second-factor verification. & Salted SHA-256 hashes, HMAC-SHA256 signed tokens, simulated MFA, and Entra ID integration path. \\
+    A04 & Unauthorized policy edit & Critical & Non-admin tries to disable ABAC/ReBAC rules or alter the RBAC matrix. & \texttt{PATCH /api/policies} restricted to \texttt{ADMINISTRADOR} via PEP; denied attempts logged. \\
+    A05 & Audit log tampering & High & User or read-only auditor tries to edit or delete audit records to hide activity. & Append-only store; \texttt{DELETE/PUT/PATCH /api/audit} always returns \texttt{403 AUDIT-IMMUTABLE} and logs attempt. \\
+    A06 & Unauthorized VLAN access & High & Host in VLAN~30 (Students) or VLAN~40 (IoT) connects directly to VLAN~10 (Admin) or VLAN~50 SSH. & Priority-ordered ACL engine (\texttt{ACL-01}, \texttt{ACL-02}, \texttt{ACL-03}) with implicit \texttt{ACL-DEFAULT} deny. \\
+    A07 & Client-side bypass / IDOR & High & User manipulates browser JS or guesses a direct resource ID/URL. & All authorization decisions execute inside Azure Functions (\texttt{/api}); resource existence + policy verified. \\
+    A08 & IoT device abuse & High & Disabled or untrusted lock/sensor/monitor attempts an operation. & \texttt{ABAC-04} checks device \texttt{estado}, \texttt{confiable}, role allow-list, and \texttt{ReBAC-02} before executing. \\
+    A09 & ABAC/ReBAC context failure & Med-High & Technician edits equipment outside 08:00--18:00 or professor edits another teacher's group. & PDP evaluates \texttt{ABAC-03}, \texttt{ReBAC-01}, and \texttt{ReBAC-02} on every request. \\
+    A10 & Secret leakage in GitHub & High & Committing passwords, API tokens, \texttt{.env} files, or personal credentials. & Strict \texttt{.gitignore}, GitHub Actions secrets, fictional test accounts, no plaintext passwords. \\
+    A11 & Overbroad Azure IAM / billing & Med-High & Assigning \texttt{Owner} broadly or enabling paid Azure tiers. & Least-privilege IAM, Azure Static Web Apps Free tier only, cost check and post-demo cleanup. \\
+    A12 & Malformed inputs / injection & Medium & Crafted payloads in forms, evaluation queries, or audit filters. & Server-side input sanitization (\texttt{sanitizeText}), strict TypeScript validation, safe JSON parsing. \\
     \bottomrule
   \end{tabularx}
 \end{table*}
@@ -416,50 +427,68 @@ testing. Cite \citet{nist_sp_800_162} for the ABAC model.}
 \subsection{Identity Module}
 \label{sec:impl-identities}
 
-\pendiente{Data model (id, name, role, department, account state, registration date), CRUD
-operations and the controls that prevent non-administrative users from modifying identities
-or role assignments. Never store plaintext passwords or real credentials.}
+The identity module (\texttt{api/src/router.ts}, \texttt{app/src/pages/UsersPage.tsx}) stores each user with \texttt{id}, \texttt{nombre}, \texttt{correo}, \texttt{rol}, \texttt{departamento}, \texttt{estado} (\texttt{ACTIVO}/\texttt{DESHABILITADO}), \texttt{fechaRegistro}, \texttt{horarioPermitido}, \texttt{gruposAcademicos}, \texttt{equiposAsignados}, \texttt{vlanAsignada}, \texttt{mfaHabilitado}, and a salted SHA-256 \texttt{passwordHash} that is stripped by \texttt{toPublicUser()} before any API response. It supports registering, querying (scoped by role), modifying, enabling/disabling accounts, assigning roles, and inspecting role permissions. All mutating routes (\texttt{POST}, \texttt{PATCH}, \texttt{DELETE /api/users}) pass through \texttt{enforcePolicy()}, blocking non-administrators with \texttt{HTTP 403} and recording an \texttt{INTENTO\_ADMIN\_NO\_AUTORIZADO} audit event. Only fictional \texttt{*.demo.buap.edu} accounts are used.
 
-\evidenciaPendiente{Identity module}{Screenshots of registration, query, modification,
-enable/disable and role assignment, plus authorization tests.}
+\evidenciaPendiente{Identity module}{Capture screenshots of user registration, role assignment, account enable/disable, and a blocked privilege-escalation attempt (P14) from the deployed UI.}
 
 \subsection{Authorization Engine}
 \label{sec:impl-engine}
 
-\pendiente{Describe the evaluation algorithm and the response structure (result plus the rule
-that produced it). Show that knowing a resource identifier does not grant access.}
+The PDP (\texttt{api/src/engine/pdpEngine.ts}) receives \texttt{\{identidadId, recursoId, operacion, timestamp, contexto\}} and returns a structured JSON decision containing \texttt{decision} (\texttt{PERMITIDO}/\texttt{DENEGADO}), \texttt{reglaId}, \texttt{motivo}, and a layer-by-layer trace (\texttt{capas}). Because layer~2 verifies catalog existence and layers~3--5 validate RBAC, ABAC, ACL, and ReBAC on the server, knowing a resource identifier or endpoint URL never grants access (\texttt{P15} returns \texttt{RES-NOT-FOUND}). Every evaluation automatically appends an event to the audit log.
 
-\evidenciaPendiente{Authorization engine}{Source code, rule explanation and
-ALLOWED/DENIED decision captures.}
+\evidenciaPendiente{Authorization engine}{Capture screenshots of the Requests simulator (RequestsPage) showing both PERMITIDO and DENEGADO decisions with their layer-by-layer PDP trace.}
 
 \subsection{Authentication and MFA}
 \label{sec:impl-auth}
 
-\pendiente{Identity provider, authentication flow, how the authenticated user is identified,
-additional factors, behavior on failed authentication, and the limitation if MFA cannot be
-configured on the available account (with the proposed technical configuration).}
+The platform implements a hybrid authentication architecture separating \emph{authentication} (verifying identity via credentials + second factor) from \emph{authorization} (PDP evaluation on every request):
+(1)~When deployed on Azure Static Web Apps, the PEP reads the \texttt{x-ms-client-principal} header injected by Microsoft Entra ID (\texttt{/.auth/login/aad}).
+(2)~Because the institutional BUAP Entra ID tenant returns \texttt{HTTP 401} for student-managed app registrations and MFA configuration requires administrative tenant privileges or paid P1/P2 licenses, the platform also provides a server-signed \texttt{HMAC-SHA256} session flow (\texttt{/api/auth/login}) with a simulated TOTP MFA challenge (\texttt{482910}) for all privileged profiles. If a user omits or fails the MFA code, the server returns \texttt{HTTP 401} (\texttt{AUTH-MFA-FAILED}), denies token issuance, and logs the failed attempt. Fig.~\ref{fig:auth-flow} illustrates the end-to-end authentication and authorization flow.
 
-\figuraPendiente{Authentication flow.}{fig:auth-flow}
+\begin{figure}[H]
+  \centering
+  \begin{tikzpicture}[
+    node distance=0.45cm and 0.35cm,
+    box/.style={rectangle, rounded corners=3pt, draw=black!70, fill=black!4, align=center, font=\scriptsize, minimum width=2.2cm, minimum height=0.6cm},
+    dec/.style={rectangle, rounded corners=3pt, draw=blue!60!black, fill=blue!6, align=center, font=\scriptsize, minimum width=2.5cm, minimum height=0.6cm},
+    arr/.style={-{Stealth[length=2mm]}, semithick}
+  ]
+    \node[box] (u) {User / Browser\\(\texttt{LoginPage})};
+    \node[box, right=0.8cm of u] (idp) {Auth Endpoint\\(\texttt{/api/auth/login}\\or Entra ID)};
+    \node[dec, below=0.55cm of idp] (mfa) {Account Active?\\+ MFA Verified?};
+    \node[box, left=0.8cm of mfa] (deny) {\texttt{HTTP 401/403}\\No token issued\\+ Audit log};
+    \node[box, below=0.55cm of mfa] (tok) {Signed Token\\(\texttt{HMAC-SHA256})};
+    \node[dec, left=0.8cm of tok] (pep) {Server PEP/PDP\\(\texttt{/api/*})\\RBAC+ABAC+ReBAC};
+
+    \draw[arr] (u) -- node[above, font=\tiny]{creds} (idp);
+    \draw[arr] (idp) -- (mfa);
+    \draw[arr] (mfa) -- node[above, font=\tiny]{No} (deny);
+    \draw[arr] (mfa) -- node[right, font=\tiny]{Yes} (tok);
+    \draw[arr] (tok) -- node[above, font=\tiny]{Bearer} (pep);
+  \end{tikzpicture}
+  \caption{Authentication, simulated MFA / Entra ID verification, and server-side PEP/PDP enforcement flow.}
+  \label{fig:auth-flow}
+\end{figure}
+
+\noindent\textbf{Proposed production MFA configuration:} In an institutional production tenant with Entra ID P1, enable \emph{Conditional Access} requiring Microsoft Authenticator or FIDO2 security keys for \texttt{ADMINISTRADOR}, \texttt{PROFESOR}, \texttt{TECNICO}, and \texttt{AUDITOR} groups, paired with short-lived OAuth~2.0 / OIDC JWTs validated by Azure Functions.
 
 \subsection{IoT Simulation}
 \label{sec:impl-iot}
 
-\pendiente{At least three simulated devices (electronic lock, access sensor, monitoring
-equipment) with identifier, type, location, state, access level and permissions. Document
-the five required tests.}
+Three simulated laboratory devices on VLAN~40 are registered in \texttt{api/src/store/seedData.ts} and managed via \texttt{IotPage.tsx} (Table~\ref{tab:iot}). All five mandatory tests were implemented and verified in \texttt{api/src/tests/security.test.ts}: (1)~authorized professor opens \texttt{IOT-LOCK-01} (\texttt{PERMITIDO}); (2)~unauthorized student attempts \texttt{ACTIVAR\_DISPOSITIVO} (\texttt{DENEGADO}); (3)~disabled device attempts an operation (\texttt{ABAC-04-DEV-DISABLED}); (4)~administrator modifies device permissions (\texttt{IOT-ADMIN-ALLOW}); and (5)~every unauthorized attempt is persisted in the audit log.
 
 \begin{table}[H]
   \centering
-  \caption{Simulated IoT devices.}
+  \caption{Simulated IoT devices on VLAN~40.}
   \label{tab:iot}
   \scriptsize
-  \begin{tabularx}{\linewidth}{@{}p{0.7cm} p{1.8cm} p{1.5cm} p{1.1cm} X@{}}
+  \begin{tabularx}{\linewidth}{@{}p{1.25cm} p{1.6cm} p{1.5cm} p{0.9cm} X@{}}
     \toprule
-    \textbf{ID} & \textbf{Type} & \textbf{Location} & \textbf{State} & \textbf{Permissions} \\
+    \textbf{ID} & \textbf{Type} & \textbf{Location} & \textbf{State} & \textbf{Allowed roles / level} \\
     \midrule
-    -- & -- & -- & -- & -- \\
-    -- & -- & -- & -- & -- \\
-    -- & -- & -- & -- & -- \\
+    \texttt{IOT-LOCK-01} & Electronic lock & CC03 Main Door & Active & Admin, Prof., Tech. (High) \\
+    \texttt{IOT-SENS-01} & Access sensor & CC03 Server Rack & Active & Admin, Tech., Auditor (Med.) \\
+    \texttt{IOT-MON-01} & Monitoring unit & Telecom Room & Active & Admin, Prof., Tech., Aud. (Med.) \\
     \bottomrule
   \end{tabularx}
 \end{table}
@@ -467,20 +496,38 @@ the five required tests.}
 \subsection{Network Segmentation and ACLs}
 \label{sec:impl-network}
 
-\pendiente{Represent VLAN 10 (management), 20 (professors), 30 (students), 40 (IoT) and
-50 (servers); define the ACLs that forbid students from the management segment and IoT
-devices from administrative equipment, and show allowed and denied communication tests.}
+The laboratory network is partitioned into five logical segments: \textbf{VLAN~10} (Management, \texttt{10.10.0.0/24}), \textbf{VLAN~20} (Professors, \texttt{10.20.0.0/24}), \textbf{VLAN~30} (Students, \texttt{10.30.0.0/24}), \textbf{VLAN~40} (IoT, \texttt{10.40.0.0/24}), and \textbf{VLAN~50} (Servers, \texttt{10.50.0.0/24}). Eight priority-ordered ACL rules (\texttt{ACL-01} to \texttt{ACL-DEFAULT}) enforce isolation (Fig.~\ref{fig:network}): students (\texttt{ACL-01}) and IoT devices (\texttt{ACL-02}) are blocked from VLAN~10; students are blocked from administrative server ports 22/3389/8443 on VLAN~50 (\texttt{ACL-03}) while allowed HTTPS~443 (\texttt{ACL-05}); professors reach academic services on VLAN~50 (\texttt{ACL-04}); IoT sends encrypted telemetry on 8883/443 (\texttt{ACL-07}); administrators manage authorized segments (\texttt{ACL-06}); and unmatched traffic hits \texttt{ACL-DEFAULT} (\texttt{DENY}).
 
-\figuraPendiente{Network segmentation (VLAN 10--50) and ACL rules.}{fig:network}
+\begin{figure}[H]
+  \centering
+  \begin{tikzpicture}[
+    vlan/.style={rectangle, rounded corners=3pt, draw=black!75, fill=black!4, align=center, font=\scriptsize, minimum width=2.3cm, minimum height=0.65cm},
+    ok/.style={-{Stealth[length=2mm]}, semithick, green!45!black},
+    blk/.style={-{Stealth[length=2mm]}, semithick, dashed, red!70!black}
+  ]
+    \node[vlan] (v10) {\textbf{VLAN 10}\\Admin (\texttt{10.10.0.0/24})};
+    \node[vlan, right=1.3cm of v10] (v50) {\textbf{VLAN 50}\\Servers (\texttt{10.50.0.0/24})};
+    \node[vlan, below=0.8cm of v10] (v30) {\textbf{VLAN 30}\\Students (\texttt{10.30.0.0/24})};
+    \node[vlan, below=0.8cm of v50] (v20) {\textbf{VLAN 20}\\Professors (\texttt{10.20.0.0/24})};
+    \node[vlan, below=0.75cm of v30, xshift=1.8cm] (v40) {\textbf{VLAN 40}\\IoT (\texttt{10.40.0.0/24})};
+
+    \draw[ok]  (v10) -- node[above, font=\tiny]{ACL-06} (v50);
+    \draw[blk] (v30) -- node[left, font=\tiny]{ACL-01 DENY} (v10);
+    \draw[ok]  (v20) -- node[right, font=\tiny]{ACL-04 (443)} (v50);
+    \draw[blk] (v40.north west) -- node[left, font=\tiny, pos=0.6]{ACL-02 DENY} (v10.south east);
+    \draw[ok]  (v40.north east) -- node[right, font=\tiny, pos=0.55]{ACL-07 (8883)} (v50.south);
+    \draw[blk] (v30.north east) -- node[above, sloped, font=\tiny]{ACL-03 (22) DENY} (v50.south west);
+  \end{tikzpicture}
+  \caption{Logical network segmentation (VLAN 10--50) and primary ACL enforcement paths.}
+  \label{fig:network}
+\end{figure}
 
 \subsection{Audit Module}
 \label{sec:impl-audit}
 
-\pendiente{Event fields (id, timestamp, identity, resource, operation, result, reason), the
-eight event types, filters by user/date/resource/result, and the mechanism that prevents a
-read-only user from altering or deleting records.}
+Every security event records \texttt{id}, \texttt{timestamp}, \texttt{identidad}, \texttt{rol}, \texttt{recurso}, \texttt{operacion}, \texttt{resultado}, \texttt{motivo}, \texttt{reglaId}, and \texttt{tipoEvento} across all eight mandatory categories (\texttt{INICIO\_SESION}, \texttt{CIERRE\_SESION}, \texttt{ACCESO\_PERMITIDO}, \texttt{ACCESO\_DENEGADO}, \texttt{MODIFICACION\_ROLES}, \texttt{MODIFICACION\_POLITICAS}, \texttt{MODIFICACION\_DISPOSITIVOS}, and \texttt{INTENTO\_ADMIN\_NO\_AUTORIZADO}). \texttt{AuditPage.tsx} provides filtering by user, resource, result, and event type plus JSON/CSV export (\texttt{RF12}). Immutability is enforced in \texttt{router.ts}: any \texttt{DELETE}, \texttt{PUT}, or \texttt{PATCH} on \texttt{/api/audit} is rejected with \texttt{HTTP 403} (\texttt{AUDIT-IMMUTABLE}) even for \texttt{AUDITOR} and \texttt{ADMINISTRADOR}, while recording the tampering attempt.
 
-\evidenciaPendiente{Audit module}{Audit interface with applied filters and protection tests.}
+\evidenciaPendiente{Audit module}{Capture screenshots of the filtered audit table, exported report, and the blocked DELETE /api/audit protection test (P06).}
 
 % ============================================================================
 % 5. PRUEBAS Y RESULTADOS
@@ -488,33 +535,32 @@ read-only user from altering or deleting records.}
 \section{Testing and Results}
 \label{sec:testing}
 
-\pendiente{Complete the obtained result, evidence and conclusion of each case. Every test ran
-only against the application, accounts and devices created by the team.}
+All fifteen mandatory security test cases (\texttt{P01--P15}) were automated in \texttt{api/src/engine/securityTests.ts} and executed via Vitest (\texttt{api/src/tests/security.test.ts}) as well as exposed in the Dashboard (\texttt{/api/tests}, \texttt{RF11}). Every test ran strictly against fictional laboratory accounts and simulated devices created by the team, achieving 15/15 passing outcomes (Table~\ref{tab:tests}).
 
 \begin{table*}[t]
   \centering
-  \caption{Test plan and results (P01--P15).}
+  \caption{Security test plan and verified results (\texttt{P01--P15}).}
   \label{tab:tests}
-  \small
-  \begin{tabularx}{\linewidth}{@{}l X l l X@{}}
+  \scriptsize
+  \begin{tabularx}{\linewidth}{@{}l X l l l X@{}}
     \toprule
-    \textbf{ID} & \textbf{Scenario} & \textbf{Expected} & \textbf{Obtained} & \textbf{Evidence} \\
+    \textbf{ID} & \textbf{Scenario} & \textbf{Expected} & \textbf{Obtained} & \textbf{Rule ID} & \textbf{Evidence / Conclusion} \\
     \midrule
-    P01 & Student consults an allowed resource & Allowed & -- & -- \\
-    P02 & Student modifies policies & Denied & -- & -- \\
-    P03 & Technician modifies an assigned device & Allowed & -- & -- \\
-    P04 & Technician modifies a foreign device & Denied & -- & -- \\
-    P05 & Auditor consults records & Allowed & -- & -- \\
-    P06 & Auditor deletes records & Denied & -- & -- \\
-    P07 & Disabled user requests access & Denied & -- & -- \\
-    P08 & Student accesses the management VLAN & Denied & -- & -- \\
-    P09 & IoT device performs an authorized operation & Allowed & -- & -- \\
-    P10 & IoT device tries to access management & Denied & -- & -- \\
-    P11 & Unauthenticated user requests a protected resource & Denied & -- & -- \\
-    P12 & Professor accesses another group's resource & Per ReBAC & -- & -- \\
-    P13 & User accesses outside the allowed schedule & Denied & -- & -- \\
-    P14 & User attempts privilege escalation & Denied & -- & -- \\
-    P15 & User requests a nonexistent resource & Denied & -- & -- \\
+    P01 & Student consults allowed resource (\texttt{RES-SRV-ACAD}) & Allowed & Allowed & \texttt{PDP-ALLOW} & Matches RBAC + ABAC-02 + ACL-05. \\
+    P02 & Student modifies policies & Denied & Denied & \texttt{RBAC-DENY} & Blocked with \texttt{HTTP 403}; logged. \\
+    P03 & Technician modifies assigned device (\texttt{RES-PC-LAB01}) & Allowed & Allowed & \texttt{PDP-ALLOW} & Within 08:00--18:00 and ReBAC-02. \\
+    P04 & Technician modifies foreign device (\texttt{RES-PC-LAB02}) & Denied & Denied & \texttt{ReBAC-02-UNASSIGNED} & ReBAC blocks non-assigned asset. \\
+    P05 & Auditor consults audit records & Allowed & Allowed & \texttt{PDP-ALLOW} & Read-only access granted. \\
+    P06 & Auditor deletes audit records & Denied & Denied & \texttt{AUDIT-IMMUTABLE} & \texttt{DELETE /api/audit} returns 403. \\
+    P07 & Disabled user (\texttt{usr-stud-02}) requests access & Denied & Denied & \texttt{ABAC-01-DISABLED} & Blocked at Layer~1 (Auth/ABAC-01). \\
+    P08 & Student accesses management VLAN (30 $\rightarrow$ 10) & Denied & Denied & \texttt{ACL-01} & Inter-VLAN ACL blocks traffic. \\
+    P09 & IoT device executes authorized action (\texttt{IOT-LOCK-01}) & Allowed & Allowed & \texttt{IOT-ALLOW} & Active, trusted lock opened by prof. \\
+    P10 & IoT device attempts management access (40 $\rightarrow$ 10) & Denied & Denied & \texttt{ACL-02} & IoT isolated from admin segment. \\
+    P11 & Unauthenticated user requests protected resource & Denied & Denied & \texttt{ABAC-01-NO-SESSION} & Anonymous requests denied by default. \\
+    P12 & Professor accesses another group's resource & Denied & Denied & \texttt{ReBAC-01-GROUP} & Blocked across academic groups. \\
+    P13 & Technician modifies device at 23:00 (out of schedule) & Denied & Denied & \texttt{ABAC-03-SCHEDULE} & Outside 08:00--18:00 window. \\
+    P14 & Student attempts privilege escalation (\texttt{PATCH /users}) & Denied & Denied & \texttt{RBAC-DENY} & Server PEP blocks with \texttt{HTTP 403}. \\
+    P15 & User queries nonexistent resource (\texttt{RES-INEXISTENTE-999}) & Denied & Denied & \texttt{RES-NOT-FOUND} & Guessing IDs never grants access. \\
     \bottomrule
   \end{tabularx}
 \end{table*}
@@ -525,14 +571,11 @@ only against the application, accounts and devices created by the team.}
 \section{Azure Deployment}
 \label{sec:deployment}
 
-\pendiente{Reserved account from Practice 10, GitHub repository, Static Web Apps on the Free
-plan (or a justified free alternative), branch and build parameters, public URL, and a new
-run of the authorization tests against the deployed version. Do not enable paid services or
-register a payment method.}
+The application is configured for deployment on \textbf{Azure Static Web Apps (Free plan)} using the team's reserved \textit{Azure for Students} subscription (zero billing, no payment method attached) and GitHub Actions (\texttt{.github/workflows/azure-static-web-apps.yml}). Before deploying, the workflow runs \texttt{npm ci}, \texttt{npm run build}, and \texttt{npm test} inside \texttt{/api} as a security gate, then deploys \texttt{app\_location: "/app"}, \texttt{api\_location: "/api"}, and \texttt{output\_location: "dist"} using \texttt{AZURE\_STATIC\_WEB\_APPS\_API\_TOKEN} stored as a GitHub Actions secret.
 
-\evidenciaPendiente{Deployment}{Service configuration, GitHub connection, public URL and the
-deployed application running in an external browser. Screenshots must have personal data
-sanitized.}
+\noindent\textbf{Azure IAM vs. Application RBAC (Part~12):} Azure RBAC governs the \emph{control plane} (who can create, configure, or delete the Static Web App resource group under least privilege—avoiding unnecessary \texttt{Owner} assignments), whereas the platform's internal PDP governs the \emph{data/application plane} (students, professors, technicians, auditors, IoT, and ACLs). Consequently, Azure IAM never replaces application-level authorization. After final evaluation, temporary resources are reviewed in Cost Management (\$0) and cleaned up without deleting the subscription (Part~13).
+
+\evidenciaPendiente{Deployment, IAM, Costs \& Cleanup}{Insert sanitized screenshots of the Azure Static Web Apps Free resource, public URL running in an external browser, IAM role assignments, \$0 Cost Management view, and final cleanup confirmation.}
 
 % ============================================================================
 % 7. ANÁLISIS DE SEGURIDAD Y LIMITACIONES
@@ -540,14 +583,30 @@ sanitized.}
 \section{Security Analysis and Limitations}
 \label{sec:security}
 
-\pendiente{Map each security principle (default deny, least privilege, separation of duties,
-identity validation, per-operation authorization, event logging, credential protection,
-anti-escalation, input validation, authn/authz separation) to what was implemented, what was
-simulated and what is proposed for production. Cite \citet{microsoft_caf_manage_access}.}
+Following the Azure Cloud Adoption Framework for identity and access management \citep{microsoft_caf_manage_access}, Table~\ref{tab:security-map} distinguishes mechanisms genuinely enforced on the server from academic simulations and production hardening proposals.
 
-\pendiente{Document the limitations already observed in Practice 10: \texttt{HTTP 401} on the
-institutional Entra ID tenant, unregistered resource providers and regional availability in
-the \textit{Azure for Students} subscription.}
+\begin{table}[H]
+  \centering
+  \caption{Mapping of security principles: implemented vs. simulated vs. production.}
+  \label{tab:security-map}
+  \scriptsize
+  \begin{tabularx}{\linewidth}{@{}l X X@{}}
+    \toprule
+    \textbf{Principle} & \textbf{Implemented / Simulated} & \textbf{Production hardening} \\
+    \midrule
+    Default deny & Implemented in PDP and ACL engine. & Add Azure Firewall / NSGs. \\
+    Least privilege & Implemented across 5 roles + Azure IAM. & Add PIM just-in-time elevation. \\
+    Separation of duties & Implemented (Admin vs. read-only Auditor). & Separate SIEM sink for logs. \\
+    AuthN / AuthZ split & Implemented (PEP token vs. PDP engine). & Full OIDC/Entra ID JWT validation. \\
+    Credential protection & Salted SHA-256 + HMAC tokens; no plaintext. & Delegate 100\% to Entra ID + Key Vault. \\
+    Audit immutability & Implemented (\texttt{403 AUDIT-IMMUTABLE}). & Persist to Azure Monitor / WORM storage. \\
+    IoT \& VLAN/ACL & Simulated on server (\texttt{/api/iot}, \texttt{/api/network}). & Physical 802.1X + managed switches + IoT Hub. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\noindent\textbf{Observed limitations in \textit{Azure for Students}:} Consistent with Practice~10, the institutional BUAP Entra ID tenant returns \texttt{HTTP 401} for student-managed app registrations and blocks custom Conditional Access / MFA policies; additionally, certain resource providers are unregistered and regional quotas restrict database services. Using Azure Static Web Apps Free with Managed Functions and an in-memory seeded store guarantees \$0 cost while preserving real server-side PEP/PDP enforcement, at the trade-off that state resets on serverless cold starts (documented for replacement by Azure PostgreSQL or Cosmos DB in production).
+
 
 % ============================================================================
 % 8. CONCLUSIONES
