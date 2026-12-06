@@ -287,6 +287,25 @@ describe('Suite de pruebas de seguridad CyAS (P01–P15 + PEP + IoT + Auditoría
     expect(persisted.departamento).toBe('Redes');
     expect(persisted.mfaHabilitado).toBe(true);
 
+    // 1b. Protección anti-self-lockout: el admin activo no puede deshabilitarse ni degradarse
+    const selfDisable = await handleApiRequest({
+      method: 'PATCH',
+      path: '/api/users/usr-admin-01',
+      query: {},
+      headers: { authorization: `Bearer ${adminToken}` },
+      body: { estado: 'DESHABILITADO' },
+    });
+    expect(selfDisable.status).toBe(400);
+
+    const selfDemote = await handleApiRequest({
+      method: 'PATCH',
+      path: '/api/users/usr-admin-01',
+      query: {},
+      headers: { authorization: `Bearer ${adminToken}` },
+      body: { rol: 'ESTUDIANTE' },
+    });
+    expect(selfDemote.status).toBe(400);
+
     // 2. Filtro de auditoría por rango YYYY-MM-DD (seed events están en 2026-12-03)
     const dec03Res = await handleApiRequest({
       method: 'GET',

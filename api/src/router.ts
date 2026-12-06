@@ -369,6 +369,23 @@ export async function handleApiRequest(req: ApiRequest): Promise<ApiResponse> {
       return json(404, { error: 'Usuario no encontrado.' });
     }
 
+    const isSelf = user.id === check.auth.user.id;
+    if (isSelf && req.body?.estado === 'DESHABILITADO') {
+      return json(400, {
+        error: 'No puedes deshabilitar tu propia cuenta administrativa activa.',
+      });
+    }
+    if (
+      isSelf &&
+      typeof req.body?.rol === 'string' &&
+      VALID_ROLES.includes(req.body.rol as Role) &&
+      req.body.rol !== 'ADMINISTRADOR'
+    ) {
+      return json(400, {
+        error: 'No puedes degradar el rol de tu propia cuenta administrativa activa.',
+      });
+    }
+
     if (typeof req.body?.nombre === 'string' && sanitizeText(req.body.nombre)) {
       user.nombre = sanitizeText(req.body.nombre, 100);
     }

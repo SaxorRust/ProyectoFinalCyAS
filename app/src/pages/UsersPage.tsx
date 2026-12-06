@@ -291,7 +291,7 @@ export const UsersPage: React.FC = () => {
                       <div className="text-[11px] text-slate-400">{u.correo}</div>
                     </td>
                     <td className="py-2.5 pr-3">
-                      {isAdmin ? (
+                      {isAdmin && u.id !== currentUser?.id ? (
                         <select
                           aria-label={`Rol de ${u.nombre}`}
                           value={u.rol}
@@ -385,13 +385,15 @@ export const UsersPage: React.FC = () => {
                               <Pencil className="h-3.5 w-3.5" />
                             </button>
                           )}
-                          <button
-                            onClick={() => void handleToggleState(u)}
-                            title="Activar/Desactivar cuenta"
-                            className="rounded border border-slate-700 bg-slate-800 p-1.5 text-slate-200 hover:bg-slate-700"
-                          >
-                            <Power className="h-3.5 w-3.5" />
-                          </button>
+                          {u.id !== currentUser?.id && (
+                            <button
+                              onClick={() => void handleToggleState(u)}
+                              title="Activar/Desactivar cuenta"
+                              className="rounded border border-slate-700 bg-slate-800 p-1.5 text-slate-200 hover:bg-slate-700"
+                            >
+                              <Power className="h-3.5 w-3.5" />
+                            </button>
+                          )}
                           {u.id !== currentUser?.id && (
                             <button
                               onClick={() => void handleDelete(u)}
