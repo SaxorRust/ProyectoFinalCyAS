@@ -391,11 +391,11 @@ The PDP combines all three models sequentially under a strict \emph{deny-by-defa
 \subsection{Threat Model}
 \label{sec:threats}
 
-Following the ABAC security considerations of \citet{nist_sp_800_162} and the laboratory scenario, twelve threats (\texttt{A01--A12}) were identified and mapped to concrete technical controls (Table~\ref{tab:threats}).
+Following the ABAC security considerations of \citet{nist_sp_800_162} and the laboratory scenario, thirteen threats (\texttt{A01--A13}) were identified and mapped to concrete technical controls (Table~\ref{tab:threats}).
 
 \begin{table*}[t]
   \centering
-  \caption{Threats, severity, and mitigations implemented across the platform (\texttt{A01--A12}).}
+  \caption{Threats, severity, and mitigations implemented across the platform (\texttt{A01--A13}).}
   \label{tab:threats}
   \scriptsize
   \begin{tabularx}{\linewidth}{@{}l l l X X@{}}
@@ -414,6 +414,7 @@ Following the ABAC security considerations of \citet{nist_sp_800_162} and the la
     A10 & Secret leakage in GitHub & High & Committing passwords, API tokens, \texttt{.env} files, or personal credentials. & Strict \texttt{.gitignore}, GitHub Actions secrets, fictional test accounts, no plaintext passwords. \\
     A11 & Overbroad Azure IAM / billing & Med-High & Assigning \texttt{Owner} broadly or enabling paid Azure tiers. & Least-privilege IAM, Azure App Service Free (\texttt{F1}) tier only, cost check and post-demo cleanup. \\
     A12 & Malformed inputs / injection & Medium & Crafted payloads in forms, evaluation queries, or audit filters. & Server-side input sanitization (\texttt{sanitizeText}), strict TypeScript validation, safe JSON parsing. \\
+    A13 & TLS downgrade / SSL stripping & High & On-path attacker intercepts HTTP or forces a protocol downgrade to TLS~1.2/legacy ciphers to strip encryption or steal session tokens. & Azure App Service enforces \texttt{minTlsVersion=1.3}, \texttt{scmMinTlsVersion=1.3}, \texttt{httpsOnly=true}, disabled FTPS, and HSTS (\texttt{max-age=31536000; includeSubDomains}); TLS~1.2 handshakes are rejected. \\
     \bottomrule
   \end{tabularx}
 \end{table*}
@@ -575,7 +576,7 @@ All fifteen mandatory security test cases (\texttt{P01--P15}) were automated in 
 (1)~\texttt{Microsoft.Web/staticSites} (\texttt{SupportsLocation}, subject to \texttt{Indexed} Azure Policies) is available only in \texttt{Central US}, \texttt{East US 2}, \texttt{West US 2}, \texttt{West Europe}, and \texttt{East Asia};
 (2)~the system-managed subscription policy \texttt{sys.regionrestriction} (built-in definition \texttt{b86dabb9-b578-4d7b-b842-3b45e95769a1}, \textit{Allowed resource deployment regions}, \texttt{assignmentType: System}, \texttt{mode: Indexed}, \texttt{effect: deny}, zero exemptions) restricts deployments exclusively to \texttt{eastus}, \texttt{mexicocentral}, \texttt{germanywestcentral}, \texttt{chilecentral}, and \texttt{norwayeast} \citep{microsoft_azure_policy}. Because the intersection is empty ($\emptyset$) and \texttt{System} policies cannot be altered or exempted at the subscription level, deploying Static Web Apps fails deterministically with \texttt{RequestDisallowedByPolicy}.
 
-\noindent\textbf{Free-tier alternative (\(\$0\) App Service \texttt{F1}):} To preserve a strictly \$0~cost environment without upgrading to paid tiers, the platform pivots to \textbf{Azure App Service on Linux (Free \texttt{F1} tier, \texttt{NODE:22-lts})} deployed in an allowed region (e.g., \texttt{eastus}) \citep{microsoft_app_service}. A unified zero-dependency Node.js~22 server (\texttt{api/src/server.ts}) serves both the compiled React SPA and all \texttt{/api/*} routes under a single origin, enforcing HTTPS-only traffic, TLS~1.2, disabled FTPS, security response headers (CSP, HSTS, \texttt{X-Frame-Options: DENY}, \texttt{nosniff}, \texttt{Cache-Control: no-store}), and runtime secrets (\texttt{SESSION\_SIGNING\_SECRET}, \texttt{PASSWORD\_HASH\_SALT}, \texttt{STRICT\_SECRETS=true}) in Azure App Settings. The DevSecOps pipeline (\texttt{.github/workflows/azure-app-service.yml}) runs syntax/build/smoke checks, Vitest (\texttt{P01--P15}), ESLint SAST, Trivy, \texttt{npm audit}, and Gitleaks before deploying the packaged bundle via \texttt{Azure/webapps-deploy} using \texttt{AZURE\_WEBAPP\_PUBLISH\_PROFILE}.
+\noindent\textbf{Free-tier alternative (\(\$0\) App Service \texttt{F1}):} To preserve a strictly \$0~cost environment without upgrading to paid tiers, the platform pivots to \textbf{Azure App Service on Linux (Free \texttt{F1} tier, \texttt{NODE:22-lts})} deployed in an allowed region (e.g., \texttt{eastus}) \citep{microsoft_app_service}. A unified zero-dependency Node.js~22 server (\texttt{api/src/server.ts}) serves both the compiled React SPA and all \texttt{/api/*} routes under a single origin, enforcing HTTPS-only traffic, minimum TLS~1.3 on both site and SCM endpoints (rejecting TLS~1.2 downgrade handshakes), disabled FTPS, security response headers (CSP, HSTS, \texttt{X-Frame-Options: DENY}, \texttt{nosniff}, \texttt{Cache-Control: no-store}), and runtime secrets (\texttt{SESSION\_SIGNING\_SECRET}, \texttt{PASSWORD\_HASH\_SALT}, \texttt{STRICT\_SECRETS=true}) in Azure App Settings. The DevSecOps pipeline (\texttt{.github/workflows/azure-app-service.yml}) runs syntax/build/smoke checks, Vitest (\texttt{P01--P15}), ESLint SAST, Trivy, \texttt{npm audit}, and Gitleaks before deploying the packaged bundle via \texttt{Azure/webapps-deploy} using \texttt{AZURE\_WEBAPP\_PUBLISH\_PROFILE}.
 
 \noindent\textbf{Azure IAM vs. Application RBAC (Part~12):} Azure RBAC governs the \emph{control plane} (who can create, configure, or delete the App Service resource group under least privilege—avoiding unnecessary \texttt{Owner} assignments), whereas the platform's internal PDP governs the \emph{data/application plane} (students, professors, technicians, auditors, IoT, and ACLs). Consequently, Azure IAM never replaces application-level authorization. After final evaluation, temporary resources are reviewed in Cost Management (\$0) and cleaned up without deleting the subscription (Part~13).
 

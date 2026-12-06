@@ -108,7 +108,7 @@ az webapp create --name "$APP" --resource-group "$RG" --plan "$PLAN" --runtime "
 
 # Endurecimiento HTTPS y TLS
 az webapp update --name "$APP" --resource-group "$RG" --https-only true --output none
-az webapp config set --name "$APP" --resource-group "$RG" --min-tls-version "1.2" --ftps-state "Disabled" --startup-file "node dist/src/server.js" --output none
+az webapp config set --name "$APP" --resource-group "$RG" --min-tls-version "1.3" --generic-configurations '{"scmMinTlsVersion":"1.3"}' --ftps-state "Disabled" --startup-file "node dist/src/server.js" --output none
 
 # Variables de entorno seguras en Azure (sin imprimir valores)
 az webapp config appsettings set \
