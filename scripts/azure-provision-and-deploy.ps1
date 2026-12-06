@@ -22,7 +22,7 @@
 param(
     [string]$ResourceGroup = $(if ($env:AZURE_RESOURCE_GROUP) { $env:AZURE_RESOURCE_GROUP } else { 'rg-cyas-buap' }),
     [string]$Location = $(if ($env:AZURE_LOCATION) { $env:AZURE_LOCATION } else { 'eastus' }),
-    [string]$PlanName = $(if ($env:AZURE_PLAN_NAME) { $env:AZURE_PLAN_NAME } else { 'asp-cyas-free' }),
+    [string]$PlanName = $(if ($env:AZURE_PLAN_NAME) { $env:AZURE_PLAN_NAME } else { 'asp-cyas-buap-f1' }),
     [string]$AppName = $(if ($env:AZURE_WEBAPP_NAME) { $env:AZURE_WEBAPP_NAME } else { 'app-cyas-plataforma-buap26' }),
     [string]$Sku = 'F1',
     [ValidateSet('dev', 'demo', 'prod')]
@@ -103,16 +103,27 @@ function Test-LiveHttpSecurity {
     $scmUrl = "https://$AppName.scm.azurewebsites.net"
 
     Write-Info "Auditando HTTP -> HTTPS, TLS 1.3 y cabeceras en $baseUrl..."
-    try {
-        $resp = Invoke-WebRequest -Uri "http://$AppName.azurewebsites.net/" -MaximumRedirection 0 -UseBasicParsing -ErrorAction Stop
-        Write-WarnMsg "Respuesta inesperada en HTTP: $($resp.StatusCode)"
-    } catch {
-        $status = $_.Exception.Response.StatusCode.value__
-        if ($status -eq 301 -or $status -eq 308) {
-            Write-Info "Redireccion HTTP -> HTTPS OK (HTTP $status)."
-        } else {
-            Write-WarnMsg "Codigo HTTP en redireccion: $status"
+    $httpStatus = $null
+    if (Get-Command curl.exe -ErrorAction SilentlyContinue) {
+        $httpStatus = (& curl.exe -s --max-time 8 -o NUL -w '%{http_code}' "http://$AppName.azurewebsites.net/")
+    } else {
+        try {
+            $req = [System.Net.HttpWebRequest]::Create("http://$AppName.azurewebsites.net/")
+            $req.AllowAutoRedirect = $false
+            $req.Timeout = 8000
+            $res = $req.GetResponse()
+            $httpStatus = [int]$res.StatusCode
+            $res.Close()
+        } catch [System.Net.WebException] {
+            if ($_.Exception.Response) {
+                $httpStatus = [int]$_.Exception.Response.StatusCode
+            }
         }
+    }
+    if ($httpStatus -eq '301' -or $httpStatus -eq '308' -or $httpStatus -eq 301 -or $httpStatus -eq 308) {
+        Write-Info "Redireccion HTTP -> HTTPS OK (HTTP $httpStatus)."
+    } else {
+        Write-WarnMsg "Codigo HTTP en redireccion: $httpStatus"
     }
 
     if (Get-Command curl.exe -ErrorAction SilentlyContinue) {
@@ -190,7 +201,13 @@ if (-not $HardenOnly) {
 if ($PSCmdlet.ShouldProcess($AppName, 'Aplicar endurecimiento TLS 1.3, HTTPS-only, FTPS off y Managed Identity')) {
     Write-Info "Aplicando endurecimiento de seguridad en '$AppName'..."
     Invoke-Az @('webapp', 'update', '--name', $AppName, '--resource-group', $ResourceGroup, '--https-only', 'true', '--set', 'clientAffinityEnabled=false', '--output', 'none')
-    Invoke-Az @('webapp', 'config', 'set', '--name', $AppName, '--resource-group', $ResourceGroup, '--linux-fx-version', 'NODE|22-lts', '--min-tls-version', '1.3', '--ftps-state', 'Disabled', '--http20-enabled', 'true', '--remote-debugging-enabled', 'false', '--always-on', 'false', '--startup-file', 'node dist/src/server.js', '--generic-configurations', '{"scmMinTlsVersion":"1.3"}', '--output', 'none')
+    $cfgPath = Join-Path ([System.IO.Path]::GetTempPath()) ("cyas-webapp-cfg-" + [guid]::NewGuid().ToString('N') + '.json')
+    try {
+        '{"linuxFxVersion":"NODE|22-lts","scmMinTlsVersion":"1.3"}' | Set-Content -Encoding Ascii -NoNewline -Path $cfgPath
+        Invoke-Az @('webapp', 'config', 'set', '--name', $AppName, '--resource-group', $ResourceGroup, '--min-tls-version', '1.3', '--ftps-state', 'Disabled', '--http20-enabled', 'true', '--remote-debugging-enabled', 'false', '--always-on', 'false', '--startup-file', 'node dist/src/server.js', '--generic-configurations', "@$cfgPath", '--output', 'none')
+    } finally {
+        Remove-Item -Force -ErrorAction SilentlyContinue $cfgPath
+    }
     Invoke-Az @('webapp', 'identity', 'assign', '--name', $AppName, '--resource-group', $ResourceGroup, '--output', 'none')
 
     $existingNames = (& az webapp config appsettings list --name $AppName --resource-group $ResourceGroup --query '[].name' -o tsv) -split "`r?`n"
