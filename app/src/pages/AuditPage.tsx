@@ -32,7 +32,14 @@ export const AuditPage: React.FC = () => {
   };
 
   useEffect(() => {
-    void loadAudit();
+    void apiFetch<{ events?: AuditEvent[]; error?: string }>('/audit').then((res) => {
+      if (res.ok && res.data.events) {
+        setEvents(res.data.events);
+      } else {
+        setEvents([]);
+        setError(res.data.error || 'No tienes permiso para consultar la bitácora de auditoría.');
+      }
+    });
   }, []);
 
   const handleTamperTest = async () => {

@@ -1,12 +1,42 @@
 import crypto from 'node:crypto';
 import { PublicUser, SessionPayload, User } from '../types/models';
 
-const SESSION_SECRET =
-  process.env.SESSION_SIGNING_SECRET ||
-  'buap-fcc-cyas-demo-signing-key-2026-dev-only';
+function isProductionRuntime(): boolean {
+  return (
+    process.env.NODE_ENV === 'production' ||
+    process.env.AZURE_FUNCTIONS_ENVIRONMENT === 'Production'
+  );
+}
 
-const PASSWORD_SALT =
-  process.env.PASSWORD_HASH_SALT || 'buap-fcc-cyas-demo-salt-2026';
+function resolveRuntimeSecret(
+  envVar: 'SESSION_SIGNING_SECRET' | 'PASSWORD_HASH_SALT',
+  randomBytesLength: number
+): string {
+  const configured = process.env[envVar]?.trim();
+  if (configured) {
+    if (isProductionRuntime() && configured.length < 16) {
+      console.warn(
+        `[CyAS Security] La variable ${envVar} es demasiado corta para producción; se recomienda una clave aleatoria de al menos 32 caracteres.`
+      );
+    }
+    return configured;
+  }
+
+  if (process.env.STRICT_SECRETS === 'true') {
+    throw new Error(`Variable de entorno secreta requerida no configurada: ${envVar}`);
+  }
+
+  if (isProductionRuntime()) {
+    console.warn(
+      `[CyAS Security] ${envVar} no está configurada; se generó una clave efímera CSPRNG. Configure ${envVar} en Azure Static Web Apps -> Environment variables.`
+    );
+  }
+
+  return crypto.randomBytes(randomBytesLength).toString('hex');
+}
+
+const SESSION_SECRET = resolveRuntimeSecret('SESSION_SIGNING_SECRET', 32);
+const PASSWORD_SALT = resolveRuntimeSecret('PASSWORD_HASH_SALT', 16);
 
 /**
  * Genera un hash SHA-256 con sal para credenciales de prueba.

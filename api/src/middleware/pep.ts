@@ -35,9 +35,11 @@ export function resolveIdentityFromHeaders(headers: Record<string, string | unde
         userId?: string;
         userDetails?: string;
       };
-      if (decoded.userDetails) {
+      const userDetails =
+        typeof decoded.userDetails === 'string' ? decoded.userDetails.trim() : '';
+      if (userDetails.length > 0) {
         const matched =
-          store.users.find((u) => u.correo.toLowerCase() === decoded.userDetails!.toLowerCase()) ??
+          store.users.find((u) => u.correo.toLowerCase() === userDetails.toLowerCase()) ??
           store.users.find((u) => u.rol === 'ESTUDIANTE');
         if (matched) {
           const now = Math.floor(Date.now() / 1000);
@@ -46,7 +48,7 @@ export function resolveIdentityFromHeaders(headers: Record<string, string | unde
             session: {
               userId: matched.id,
               rol: matched.rol,
-              correo: decoded.userDetails,
+              correo: userDetails,
               nombre: matched.nombre,
               mfaVerificado: true,
               proveedor: 'MICROSOFT_ENTRA_ID',

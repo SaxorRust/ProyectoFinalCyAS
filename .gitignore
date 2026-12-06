@@ -8,19 +8,25 @@ dist/
 build/
 api/dist/
 app/dist/
+*.tsbuildinfo
 
 # Environment and secrets (NEVER commit)
 .env
 .env.*
+!.env.example
 local.settings.json
 *.pem
 *.key
+*.pfx
+*.p12
 
 # Logs and caches
 *.log
 npm-debug.log*
 .vite/
 coverage/
+trivy-report.json
+results.sarif
 
 # LaTeX build artifacts
 *.aux
