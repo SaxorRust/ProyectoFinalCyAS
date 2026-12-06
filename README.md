@@ -5,6 +5,9 @@ Materia: Control y Acceso de Sistemas · Prof. Enrique Morales Aguilar
 
 Plataforma integral de control de acceso para un laboratorio universitario que combina **RBAC**, **ABAC** y **ReBAC** en un motor de decisión (**PDP**) protegido por un punto de aplicación (**PEP**) en servidor, junto con administración de identidades, recursos protegidos, simulación de dispositivos IoT (VLAN 40), segmentación de red (VLAN 10–50) con reglas ACL, bitácora de auditoría inmutable (*append-only*) y suite automatizada de 15 pruebas de seguridad (`P01–P15`).
 
+> **Aplicación desplegada en vivo ($0 Plan Free `F1`):** [https://app-cyas-plataforma-buap26.azurewebsites.net](https://app-cyas-plataforma-buap26.azurewebsites.net)  
+> **Endpoint de salud:** [https://app-cyas-plataforma-buap26.azurewebsites.net/api/health](https://app-cyas-plataforma-buap26.azurewebsites.net/api/health)
+
 ---
 
 ## Arquitectura y Stack Tecnológico
@@ -87,6 +90,11 @@ Las 15 pruebas obligatorias (`P01–P15`), las 5 pruebas de IoT, la inmutabilida
 ---
 
 ## Despliegue en Microsoft Azure (Plan Gratuito `F1` — Azure App Service)
+
+### Instancia desplegada en vivo
+
+- **Aplicación desplegada en vivo ($0 Plan Free `F1`):** [https://app-cyas-plataforma-buap26.azurewebsites.net](https://app-cyas-plataforma-buap26.azurewebsites.net)
+- **Endpoint de salud (`/api/health`):** [https://app-cyas-plataforma-buap26.azurewebsites.net/api/health](https://app-cyas-plataforma-buap26.azurewebsites.net/api/health)
 
 ### Hallazgo técnico en *Azure for Students* (`sys.regionrestriction`)
 
