@@ -24,6 +24,17 @@ Plataforma integral de control de acceso para un laboratorio universitario que c
 
 ---
 
+## Documentación y seguimiento del proyecto
+
+| Documento | Contenido | Archivo |
+| :--- | :--- | :--- |
+| **Checklist de avances y Milestones (`M1–M7`)** | Trazabilidad contra `Proyecto Final CAS.pdf`, avances completados y pendientes del equipo | [`docs/CHECKLIST_MILESTONES.md`](docs/CHECKLIST_MILESTONES.md) |
+| **Documentación de la aplicación y uso** | Manual por vista (8 módulos), referencia de API REST (`/api/*`), amenazas y guion de demo | [`docs/DOCUMENTACION_APLICACION.md`](docs/DOCUMENTACION_APLICACION.md) |
+| **Guía operativa de Azure** | Inventario ya desplegado (`rg-cyas-buap`), comandos de verificación, IAM/costos `$0`, capturas y limpieza | [`docs/GUIA_AZURE_DESPLIEGUE_Y_CONFIGURACION.md`](docs/GUIA_AZURE_DESPLIEGUE_Y_CONFIGURACION.md) |
+| **Reporte técnico LaTeX** | Documento técnico completo (21 apartados) para entrega en PDF | [`main.tex`](main.tex) |
+
+---
+
 ## Requisitos previos
 
 - **Node.js 22+** (`>=22.12.0`) y **npm 10+**.

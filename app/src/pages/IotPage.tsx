@@ -2,8 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { Cpu, Lock, Power, ShieldCheck, ShieldOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { apiFetch } from '../services/api';
-import { AuthorizationDecision, IotDevice } from '../types/models';
+import { AuthorizationDecision, IotDevice, Role } from '../types/models';
 import { DecisionBanner } from '../components/DecisionBanner';
+
+const ALL_ROLES: Role[] = ['ADMINISTRADOR', 'PROFESOR', 'TECNICO', 'ESTUDIANTE', 'AUDITOR'];
 
 export const IotPage: React.FC = () => {
   const { user } = useAuth();
@@ -31,6 +33,7 @@ export const IotPage: React.FC = () => {
   };
 
   const toggleDeviceField = async (device: IotDevice, patch: Partial<IotDevice>) => {
+    setDecision(null);
     const res = await apiFetch<{ device?: IotDevice; decision?: AuthorizationDecision }>(
       `/iot/${device.id}`,
       {
@@ -40,6 +43,15 @@ export const IotPage: React.FC = () => {
     );
     if (res.data.decision) setDecision(res.data.decision);
     await loadDevices();
+  };
+
+  const handleToggleRole = async (device: IotDevice, role: Role) => {
+    const hasRole = device.rolesPermitidos.includes(role);
+    const nextRoles = hasRole
+      ? device.rolesPermitidos.filter((r) => r !== role)
+      : ALL_ROLES.filter((r) => r === role || device.rolesPermitidos.includes(r));
+    if (nextRoles.length === 0) return;
+    await toggleDeviceField(device, { rolesPermitidos: nextRoles });
   };
 
   return (
@@ -179,24 +191,51 @@ export const IotPage: React.FC = () => {
               </div>
 
               {isAdmin && (
-                <div className="flex gap-2">
-                  <button
-                    onClick={() =>
-                      void toggleDeviceField(d, {
-                        estado: d.estado === 'ACTIVO' ? 'DESHABILITADO' : 'ACTIVO',
-                      })
-                    }
-                    className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-[11px] text-slate-300 hover:border-amber-500"
-                  >
-                    <Power className="h-3 w-3" />
-                    {d.estado === 'ACTIVO' ? 'Deshabilitar' : 'Habilitar'}
-                  </button>
-                  <button
-                    onClick={() => void toggleDeviceField(d, { confiable: !d.confiable })}
-                    className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-[11px] text-slate-300 hover:border-rose-500"
-                  >
-                    {d.confiable ? 'Marcar no confiable' : 'Marcar confiable'}
-                  </button>
+                <div className="space-y-2">
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() =>
+                        void toggleDeviceField(d, {
+                          estado: d.estado === 'ACTIVO' ? 'DESHABILITADO' : 'ACTIVO',
+                        })
+                      }
+                      className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-[11px] text-slate-300 hover:border-amber-500"
+                    >
+                      <Power className="h-3 w-3" />
+                      {d.estado === 'ACTIVO' ? 'Deshabilitar' : 'Habilitar'}
+                    </button>
+                    <button
+                      onClick={() => void toggleDeviceField(d, { confiable: !d.confiable })}
+                      className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-[11px] text-slate-300 hover:border-rose-500"
+                    >
+                      {d.confiable ? 'Marcar no confiable' : 'Marcar confiable'}
+                    </button>
+                  </div>
+
+                  <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-2">
+                    <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                      Modificar permisos por rol (Prueba 4)
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      {ALL_ROLES.map((role) => {
+                        const enabled = d.rolesPermitidos.includes(role);
+                        return (
+                          <button
+                            key={role}
+                            type="button"
+                            onClick={() => void handleToggleRole(d, role)}
+                            className={`rounded px-2 py-0.5 font-mono text-[10px] font-semibold transition ${
+                              enabled
+                                ? 'bg-indigo-600/80 text-white hover:bg-indigo-500'
+                                : 'border border-slate-700 bg-slate-900 text-slate-400 hover:border-slate-500'
+                            }`}
+                          >
+                            {role}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
               )}
             </div>

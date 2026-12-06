@@ -815,10 +815,18 @@ export async function handleApiRequest(req: ApiRequest): Promise<ApiResponse> {
       events = events.filter((e) => e.tipoEvento === tipoEvento);
     }
     if (fechaDesde) {
-      events = events.filter((e) => e.timestamp >= fechaDesde);
+      const fromIso =
+        fechaDesde.length === 10 && !fechaDesde.includes('T')
+          ? `${fechaDesde}T00:00:00.000Z`
+          : fechaDesde;
+      events = events.filter((e) => e.timestamp >= fromIso);
     }
     if (fechaHasta) {
-      events = events.filter((e) => e.timestamp <= fechaHasta);
+      const toIso =
+        fechaHasta.length === 10 && !fechaHasta.includes('T')
+          ? `${fechaHasta}T23:59:59.999Z`
+          : fechaHasta;
+      events = events.filter((e) => e.timestamp <= toIso);
     }
 
     return json(200, { events, total: events.length });
