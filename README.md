@@ -31,6 +31,8 @@ Plataforma integral de control de acceso para un laboratorio universitario que c
 | **Checklist de avances y Milestones (`M1–M7`)** | Trazabilidad contra `Proyecto Final CAS.pdf`, avances completados y pendientes del equipo | [`docs/CHECKLIST_MILESTONES.md`](docs/CHECKLIST_MILESTONES.md) |
 | **Documentación de la aplicación y uso** | Manual por vista (8 módulos), referencia de API REST (`/api/*`), amenazas y guion de demo | [`docs/DOCUMENTACION_APLICACION.md`](docs/DOCUMENTACION_APLICACION.md) |
 | **Guía operativa de Azure** | Inventario ya desplegado (`rg-cyas-buap`), comandos de verificación, IAM/costos `$0`, capturas y limpieza | [`docs/GUIA_AZURE_DESPLIEGUE_Y_CONFIGURACION.md`](docs/GUIA_AZURE_DESPLIEGUE_Y_CONFIGURACION.md) |
+| **Buenas prácticas en la nube** | Convenciones CAF, selección de regiones, etiquetado FinOps, costos `$0` y endurecimiento Azure | [`docs/BUENAS_PRACTICAS_NUBE_AZURE.md`](docs/BUENAS_PRACTICAS_NUBE_AZURE.md) |
+| **Scripts de aprovisionamiento y despliegue** | Bash y PowerShell para aprovisionar/endurecer en Azure y ejecutar despliegue local | [`scripts/`](scripts/) |
 | **Reporte técnico LaTeX** | Documento técnico completo (21 apartados) para entrega en PDF | [`main.tex`](main.tex) |
 
 ---

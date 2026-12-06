@@ -798,21 +798,38 @@ export async function handleApiRequest(req: ApiRequest): Promise<ApiResponse> {
     }
 
     let events = store.auditLog;
-    const { usuario, recurso, resultado, tipoEvento, fechaDesde, fechaHasta } = req.query;
+    const { usuario, recurso, resultado, tipoEvento, rol, busqueda, fechaDesde, fechaHasta } = req.query;
 
     if (usuario) {
-      const q = usuario.toLowerCase();
-      events = events.filter((e) => e.identidad.toLowerCase().includes(q));
+      const q = sanitizeText(usuario, 120).toLowerCase();
+      if (q) events = events.filter((e) => e.identidad.toLowerCase().includes(q));
     }
     if (recurso) {
-      const q = recurso.toLowerCase();
-      events = events.filter((e) => e.recurso.toLowerCase().includes(q));
+      const q = sanitizeText(recurso, 120).toLowerCase();
+      if (q) events = events.filter((e) => e.recurso.toLowerCase().includes(q));
+    }
+    if (rol) {
+      const normalizedRole = sanitizeText(rol, 30).toUpperCase();
+      if (VALID_ROLES.includes(normalizedRole as Role) || normalizedRole === 'ANONIMO') {
+        events = events.filter((e) => e.rol === normalizedRole);
+      }
     }
     if (resultado === 'PERMITIDO' || resultado === 'DENEGADO') {
       events = events.filter((e) => e.resultado === resultado);
     }
     if (tipoEvento) {
       events = events.filter((e) => e.tipoEvento === tipoEvento);
+    }
+    if (busqueda) {
+      const q = sanitizeText(busqueda, 120).toLowerCase();
+      if (q) {
+        events = events.filter(
+          (e) =>
+            e.reglaId.toLowerCase().includes(q) ||
+            e.operacion.toLowerCase().includes(q) ||
+            e.motivo.toLowerCase().includes(q)
+        );
+      }
     }
     if (fechaDesde) {
       const fromIso =
@@ -829,7 +846,7 @@ export async function handleApiRequest(req: ApiRequest): Promise<ApiResponse> {
       events = events.filter((e) => e.timestamp <= toIso);
     }
 
-    return json(200, { events, total: events.length });
+    return json(200, { events, total: events.length, totalUnfiltered: store.auditLog.length });
   }
 
   // Protección estricta de inmutabilidad de la bitácora (P06 / Amenaza A05)

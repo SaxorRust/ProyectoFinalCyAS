@@ -122,7 +122,7 @@ Servidor unificado Node.js 22 (api/src/server.ts)
 
 ### 4.6 Auditoría inmutable (`AuditPage.tsx`)
 - Registra automáticamente los **8 tipos de evento**: `INICIO_SESION`, `CIERRE_SESION`, `ACCESO_PERMITIDO`, `ACCESO_DENEGADO`, `MODIFICACION_ROLES`, `MODIFICACION_POLITICAS`, `MODIFICACION_DISPOSITIVOS` e `INTENTO_ADMIN_NO_AUTORIZADO`.
-- **Filtros combinables (`GET /api/audit`):** usuario, recurso, resultado (`PERMITIDO`/`DENEGADO`), tipo de evento y rango de fechas (`Desde` / `Hasta`, más botón `Limpiar`).
+- **Filtros combinables (`GET /api/audit`):** usuario, rol (`ADMINISTRADOR`..`ANONIMO`), recurso, resultado (`PERMITIDO`/`DENEGADO`), tipo de evento, búsqueda por regla/operación/motivo (`busqueda`), rango de fechas (`Desde` / `Hasta` con zona horaria local), chips rápidos (`Todos`, `Solo denegados`, `Intentos admin no autorizados`, `Eventos de hoy`), contador de registros y botón `Limpiar`.
 - **Exportación (`RF12`):** Descarga de los eventos filtrados en **JSON** o **CSV** (con protección contra *CSV formula injection*).
 - **Protección de inmutabilidad (`P06`):** El botón **"Probar borrado de bitácora (P06)"** ejecuta `DELETE /api/audit`; el servidor responde `HTTP 403 (AUDIT-IMMUTABLE)` incluso para `AUDITOR` y `ADMINISTRADOR`, y anexa el intento fallido a la propia bitácora.
 
@@ -171,7 +171,7 @@ Todas las respuestas JSON incluyen cabeceras de seguridad (`X-Content-Type-Optio
 | `PATCH` | `/api/iot/:id` | `ADMINISTRAR_DISPOSITIVOS` | Cambia `estado`/`confiable` (Admin/Técnico asignado en horario) o `rolesPermitidos` (solo Admin) (`200` / `403` / `404`). |
 | `GET` | `/api/network` | Sesión activa | Devuelve segmentos VLAN 10–50 y reglas ACL (`200` / `401`). |
 | `POST` | `/api/network/simulate` | Sesión activa | Evalúa comunicación inter-VLAN contra ACL y registra en auditoría (`200` / `400` / `401`). |
-| `GET` | `/api/audit` | `CONSULTAR_AUDITORIA` (Admin/Auditor) | Consulta bitácora con filtros `usuario`, `recurso`, `resultado`, `tipoEvento`, `fechaDesde`, `fechaHasta` (`200` / `403`). |
+| `GET` | `/api/audit` | `CONSULTAR_AUDITORIA` (Admin/Auditor) | Consulta bitácora con filtros `usuario`, `rol`, `recurso`, `resultado`, `tipoEvento`, `busqueda`, `fechaDesde`, `fechaHasta` (`200` / `403`). |
 | `DELETE/PUT/PATCH` | `/api/audit*` | Bloqueado para todos | Siempre devuelve `403 AUDIT-IMMUTABLE` y registra el intento (`200` nunca). |
 | `GET` | `/api/tests` | Sesión activa | Ejecuta y devuelve la suite `P01–P15` (`200` / `401`). |
 | `POST` | `/api/reset` | `ADMINISTRADOR` | Restaura el estado inicial de demostración (`200` / `403`). |

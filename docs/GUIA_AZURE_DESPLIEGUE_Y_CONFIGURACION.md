@@ -21,6 +21,8 @@ Los tres pasos operativos de infraestructura en Azure (**Resource Group**, **des
 | **Variables de entorno (App Settings)** | `SESSION_SIGNING_SECRET`, `PASSWORD_HASH_SALT`, `STRICT_SECRETS=true`, `SCM_DO_BUILD_DURING_DEPLOYMENT=false` | ✅ Configuradas en Azure |
 | **CI/CD en GitHub Actions** | [`.github/workflows/azure-app-service.yml`](../.github/workflows/azure-app-service.yml) + secreto `AZURE_WEBAPP_PUBLISH_PROFILE` + variable `AZURE_WEBAPP_NAME` | ✅ Último run `#47599092660` en verde |
 
+> **Automatización reproducible:** Todo el aprovisionamiento, etiquetado CAF, endurecimiento (`TLS 1.3`, `Managed Identity`, `FTPS Disabled`, secretos CSPRNG) y auditoría en vivo está automatizado en [`scripts/azure-provision-and-deploy.sh`](../scripts/azure-provision-and-deploy.sh) y [`scripts/azure-provision-and-deploy.ps1`](../scripts/azure-provision-and-deploy.ps1), siguiendo [`docs/BUENAS_PRACTICAS_NUBE_AZURE.md`](./BUENAS_PRACTICAS_NUBE_AZURE.md).
+
 > **Por qué no se usó Azure Static Web Apps:** En *Azure for Students*, la política del sistema `sys.regionrestriction` (`b86dabb9-b578-4d7b-b842-3b45e95769a1`, `assignmentType: System`, `effect: deny`) limita los despliegues a `{eastus, mexicocentral, germanywestcentral, chilecentral, norwayeast}`, mientras `Microsoft.Web/staticSites` solo admite `{Central US, East US 2, West US 2, West Europe, East Asia}` (intersección vacía $\rightarrow$ `RequestDisallowedByPolicy`). El cambio a **Azure App Service Linux Free `F1`** mantiene el proyecto 100% gratuito con ejecución real en servidor.
 
 ---

@@ -225,6 +225,10 @@ describe('Suite de pruebas de seguridad CyAS (P01–P15 + PEP + IoT + Auditoría
       expect(homeRes.headers.get('strict-transport-security')).toContain('max-age=31536000');
       expect(homeRes.headers.get('permissions-policy')).toContain('camera=()');
       expect(homeRes.headers.get('content-security-policy')).toContain("default-src 'self'");
+      expect(homeRes.headers.get('x-permitted-cross-domain-policies')).toBe('none');
+      expect(homeRes.headers.get('cross-origin-opener-policy')).toBe('same-origin');
+      expect(homeRes.headers.get('cross-origin-resource-policy')).toBe('same-origin');
+      expect(homeRes.headers.get('x-dns-prefetch-control')).toBe('off');
 
       const healthRes = await fetch(`${baseUrl}/api/health`);
       expect(healthRes.status).toBe(200);
@@ -302,6 +306,19 @@ describe('Suite de pruebas de seguridad CyAS (P01–P15 + PEP + IoT + Auditoría
     });
     expect(dec04Res.status).toBe(200);
     expect((dec04Res.body as { events: unknown[] }).events).toHaveLength(0);
+
+    // 2b. Filtros por rol y búsqueda libre (reglaId/operación/motivo)
+    const roleFilterRes = await handleApiRequest({
+      method: 'GET',
+      path: '/api/audit',
+      query: { rol: 'ESTUDIANTE', busqueda: 'RBAC-DENY' },
+      headers: { authorization: `Bearer ${adminToken}` },
+      body: null,
+    });
+    expect(roleFilterRes.status).toBe(200);
+    const roleFiltered = (roleFilterRes.body as { events: Array<{ rol: string; reglaId: string }> }).events;
+    expect(roleFiltered.length).toBeGreaterThanOrEqual(1);
+    expect(roleFiltered.every((e) => e.rol === 'ESTUDIANTE' && e.reglaId === 'RBAC-DENY')).toBe(true);
 
     // 3. Modificación de rolesPermitidos en IoT por admin (200) y bloqueo a estudiante (403)
     const iotAdminRes = await handleApiRequest({
