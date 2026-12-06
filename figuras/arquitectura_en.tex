@@ -1,0 +1,121 @@
+\documentclass[tikz,border=8pt]{standalone}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds,shapes.geometric}
+
+\definecolor{tealDark}{HTML}{0F6E7A}
+\definecolor{tealMid}{HTML}{2799A8}
+\definecolor{purpleIdp}{HTML}{5E2D91}
+\definecolor{slateBox}{HTML}{E9EDF2}
+\definecolor{slateBorder}{HTML}{64748B}
+\definecolor{zoneBg}{HTML}{F8FAFC}
+\definecolor{azureBg}{HTML}{F0F7FF}
+\definecolor{azureBorder}{HTML}{1D4ED8}
+\definecolor{stepBg}{HTML}{0F172A}
+
+\begin{document}
+\begin{tikzpicture}[
+  font=\sffamily,
+  >=Stealth,
+  comp/.style={rectangle, rounded corners=4pt, draw=tealDark!90!black, fill=tealDark, text=white, align=center, font=\footnotesize\bfseries, minimum height=1.08cm, inner sep=5pt},
+  idp/.style={rectangle, rounded corners=4pt, draw=purpleIdp!90!black, fill=purpleIdp, text=white, align=center, font=\footnotesize\bfseries, minimum height=1.08cm, inner sep=5pt},
+  pepbar/.style={rectangle, rounded corners=3pt, draw=tealDark, fill=tealMid, text=white, align=center, font=\footnotesize\bfseries, minimum height=0.64cm, inner sep=4pt},
+  ext/.style={rectangle, rounded corners=4pt, draw=slateBorder, fill=slateBox, text=black, align=center, font=\footnotesize, minimum height=0.92cm, inner sep=5pt},
+  stepbadge/.style={circle, fill=stepBg, text=white, font=\tiny\bfseries, inner sep=1.2pt, minimum size=12pt},
+  arr/.style={->, thick, draw=slateBorder!90!black},
+  arrDash/.style={<->, thick, dashed, draw=slateBorder}
+]
+
+% --- Top row: Users & Simulated IoT ---
+\node[ext, minimum width=4.6cm] (users) at (-3.6, 5.95) {\textbf{Users (5 RBAC Profiles)}\\{\scriptsize Admin, Prof., Tech., Student, Auditor}};
+\node[ext, dashed, minimum width=4.2cm] (iotext) at (4.55, 5.95) {\textbf{Simulated IoT Devices}\\{\scriptsize Lock, Sensor, Monitor (VLAN 40)}};
+
+% --- Component 7 Header inside Azure Box ---
+\node[font=\footnotesize\bfseries, text=azureBorder, align=center] (aztitle) at (0.15, 4.48)
+  {7. Deployment Environment: Microsoft Azure App Service Linux (Basic B1, TLS 1.3, HTTPS-Only) + GitHub Actions DevSecOps};
+
+% --- Component 1 (UI) and Auth/IdP ---
+\node[comp, minimum width=5.1cm] (ui) at (-3.55, 3.35) {1. User Interface (React 19 SPA)\\{\scriptsize\normalfont 8 Views $\cdot$ Served by Unified Node.js 22 Server}};
+\node[idp, minimum width=5.0cm] (auth) at (3.65, 3.35) {Authentication \& MFA\\{\scriptsize\normalfont HMAC-SHA256 + Sim. MFA $\cdot$ Entra ID Optional}};
+
+% --- Trust Zone Header ---
+\node[font=\scriptsize\bfseries, text=slateBorder!85!black, anchor=west] (tztitle) at (-5.95, 2.02)
+  {Server Trust Zone: Unified Node.js 22 API (\texttt{api/src/server.ts}; Azure Functions v4 compatible)};
+
+% --- PEP Bar ---
+\node[pepbar, minimum width=12.1cm] (pep) at (0.15, 1.35) {PEP (\texttt{pep.ts}): Intercepts every \texttt{/api/*} request, validates signed token \& active session};
+
+% --- Core Server Modules (2, 3, 4, 6) ---
+\node[comp, minimum width=2.8cm] (mod2) at (-4.5, -0.25) {2. Identities\\{\scriptsize\normalfont Users, roles, depts}\\{\scriptsize\normalfont schedules, groups}};
+\node[comp, minimum width=2.85cm] (mod3) at (-1.4, -0.25) {3. PDP Engine\\{\scriptsize\normalfont 5-layer default-deny}\\{\scriptsize\normalfont RBAC/ABAC/ReBAC}};
+\node[comp, minimum width=2.8cm] (mod4) at (1.7, -0.25) {4. Resources\\{\scriptsize\normalfont PCs, servers, switch}\\{\scriptsize\normalfont academic services}};
+\node[comp, minimum width=2.85cm] (mod6) at (4.8, -0.25) {6. Network \& IoT\\{\scriptsize\normalfont VLAN 10--50, ACLs}\\{\scriptsize\normalfont IoT state \& trust}};
+
+\node[font=\scriptsize\itshape, text=slateBorder!90!black] (pdpnote) at (0.15, -1.18) {PDP queries attributes, state, ACL rules, and relationships from Modules 2, 4, and 6 before deciding};
+
+% --- Trust Zone Fit ---
+\begin{scope}[on background layer]
+  \node[rectangle, rounded corners=5pt, draw=slateBorder, dashed, fill=zoneBg, inner sep=7pt, fit=(tztitle)(pep)(mod2)(mod6)(pdpnote)] (trustzone) {};
+\end{scope}
+
+% --- Bottom Row: Store & Audit (Module 5) ---
+\node[ext, minimum width=5.6cm] (store) at (-3.25, -2.85) {\textbf{System Data Store (\texttt{memoryStore.ts})}\\{\scriptsize Seeded users, resources, policies, VLANs (JSON/CSV export)}};
+\node[comp, minimum width=5.7cm] (mod5) at (3.45, -2.85) {5. Audit Module (Append-Only)\\{\scriptsize\normalfont Immutable log $\cdot$ \texttt{DELETE/PUT/PATCH} $\rightarrow$ \texttt{403}}};
+
+% --- Azure Management Plane ---
+\node[ext, minimum width=12.4cm, minimum height=0.8cm] (mgmt) at (0.15, -4.2) {\textbf{Azure Control Plane: IAM (Least Privilege) \& Cost Management}\\{\scriptsize Governs cloud infrastructure only --- does NOT replace internal application authorization (PDP)}};
+
+% --- Return arrow guide anchor on left so Azure box encloses it ---
+\coordinate (leftpad) at (-7.45, 2.3);
+\coordinate (rightpad) at (7.05, 2.3);
+
+% --- Component 7 Outer Container ---
+\begin{scope}[on background layer]
+  \node[rectangle, rounded corners=6pt, draw=azureBorder, thick, dashed, fill=azureBg, inner sep=9pt, fit=(aztitle)(ui)(auth)(trustzone)(store)(mod5)(mgmt)(leftpad)(rightpad)] (azure) {};
+\end{scope}
+
+% --- Numbered Access Request Flow ---
+% 1: User -> UI
+\draw[arr] (users.south) -- (ui.north -| users.south);
+\node[font=\scriptsize, fill=white, inner sep=1pt] at (-4.25, 5.15) {HTTPS};
+\node[stepbadge] at (-3.22, 5.15) {1};
+
+% 2: UI -> Auth
+\draw[arr] (ui.east) -- (auth.west);
+\node[font=\scriptsize, align=center] at (0.08, 3.62) {Login + MFA};
+\node[stepbadge] at (0.08, 2.98) {2};
+
+% 3: UI -> PEP
+\draw[arr] ([xshift=0.35cm]ui.south) -- ([xshift=0.35cm]ui.south |- pep.north);
+\node[font=\scriptsize, anchor=west] at (-3.05, 2.52) {Bearer Token (\texttt{/api/*})};
+\node[stepbadge] at (-3.6, 2.52) {3};
+
+% Auth -> PEP verification
+\draw[arr, dashed] (auth.south) -- (auth.south |- pep.north);
+\node[font=\scriptsize, anchor=west] at (3.78, 2.52) {Validates token / Entra};
+
+% 4: PEP -> Modules
+\draw[arr] (pep.south -| mod2.north) -- (mod2.north);
+\draw[arr] (pep.south -| mod3.north) -- (mod3.north);
+\draw[arr] (pep.south -| mod4.north) -- (mod4.north);
+\draw[arr] (pep.south -| mod6.north) -- (mod6.north);
+\node[stepbadge] at (-1.82, 0.68) {4};
+
+% 5: Trust zone -> Store & Audit
+\draw[arr] (trustzone.south -| store.north) -- node[right=2pt, font=\scriptsize]{Reads / writes state} (store.north);
+\draw[arr] (trustzone.south -| mod5.north) -- node[right=2pt, font=\scriptsize]{Records every decision} (mod5.north);
+\node[stepbadge] at (3.02, -1.94) {5};
+
+% 6: Return decision to UI (clean path inside left margin)
+\draw[arr, draw=tealDark, rounded corners=4pt] (pep.west) -- ++(-0.55, 0) |- (ui.west);
+\node[font=\scriptsize, align=right, text=tealDark, anchor=east] at (-6.52, 2.65) {Allow / Deny\\+ \texttt{reglaId}};
+\node[stepbadge] at (-6.45, 1.98) {6};
+
+% IoT simulated link (routed cleanly outside right border)
+\draw[arrDash] (iotext.south) -- ++(0, -0.45) -| (6.72, -0.25) -- (mod6.east);
+\node[font=\scriptsize, text=slateBorder!90!black, fill=azureBg, inner sep=1pt] at (6.72, 1.0) {sim.};
+
+\end{tikzpicture}
+\end{document}
