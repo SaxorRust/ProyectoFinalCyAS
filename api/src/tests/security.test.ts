@@ -255,4 +255,74 @@ describe('Suite de pruebas de seguridad CyAS (P01–P15 + PEP + IoT + Auditoría
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it('Identidades, auditoría por fecha e IoT: edita información de usuario, filtra bitácora por YYYY-MM-DD y actualiza roles IoT', async () => {
+    const adminToken = await loginAs('admin.lab@demo.buap.edu', true);
+    const studentToken = await loginAs('estudiante.cyas@demo.buap.edu', false);
+
+    // 1. Edición de nombre, departamento y MFA por administrador -> 200 y persiste
+    const editRes = await handleApiRequest({
+      method: 'PATCH',
+      path: '/api/users/usr-stud-01',
+      query: {},
+      headers: { authorization: `Bearer ${adminToken}` },
+      body: { nombre: 'Andrea López Actualizada', departamento: 'Redes', mfaHabilitado: true },
+    });
+    expect(editRes.status).toBe(200);
+    const updatedUser = (editRes.body as { user: { nombre: string; departamento: string; mfaHabilitado: boolean } }).user;
+    expect(updatedUser.nombre).toBe('Andrea López Actualizada');
+    expect(updatedUser.departamento).toBe('Redes');
+    expect(updatedUser.mfaHabilitado).toBe(true);
+
+    const store = getStore();
+    const persisted = store.users.find((u) => u.id === 'usr-stud-01')!;
+    expect(persisted.nombre).toBe('Andrea López Actualizada');
+    expect(persisted.departamento).toBe('Redes');
+    expect(persisted.mfaHabilitado).toBe(true);
+
+    // 2. Filtro de auditoría por rango YYYY-MM-DD (seed events están en 2026-12-03)
+    const dec03Res = await handleApiRequest({
+      method: 'GET',
+      path: '/api/audit',
+      query: { fechaDesde: '2026-12-03', fechaHasta: '2026-12-03' },
+      headers: { authorization: `Bearer ${adminToken}` },
+      body: null,
+    });
+    expect(dec03Res.status).toBe(200);
+    const dec03Events = (dec03Res.body as { events: Array<{ id: string; timestamp: string }> }).events;
+    expect(dec03Events.length).toBeGreaterThanOrEqual(3);
+    expect(dec03Events.every((e) => e.timestamp.startsWith('2026-12-03'))).toBe(true);
+
+    const dec04Res = await handleApiRequest({
+      method: 'GET',
+      path: '/api/audit',
+      query: { fechaDesde: '2026-12-04', fechaHasta: '2026-12-04' },
+      headers: { authorization: `Bearer ${adminToken}` },
+      body: null,
+    });
+    expect(dec04Res.status).toBe(200);
+    expect((dec04Res.body as { events: unknown[] }).events).toHaveLength(0);
+
+    // 3. Modificación de rolesPermitidos en IoT por admin (200) y bloqueo a estudiante (403)
+    const iotAdminRes = await handleApiRequest({
+      method: 'PATCH',
+      path: '/api/iot/IOT-LOCK-01',
+      query: {},
+      headers: { authorization: `Bearer ${adminToken}` },
+      body: { rolesPermitidos: ['ADMINISTRADOR', 'PROFESOR', 'TECNICO', 'AUDITOR'] },
+    });
+    expect(iotAdminRes.status).toBe(200);
+    expect(
+      (iotAdminRes.body as { device: { rolesPermitidos: string[] } }).device.rolesPermitidos
+    ).toContain('AUDITOR');
+
+    const iotStudRes = await handleApiRequest({
+      method: 'PATCH',
+      path: '/api/iot/IOT-LOCK-01',
+      query: {},
+      headers: { authorization: `Bearer ${studentToken}` },
+      body: { rolesPermitidos: ['ADMINISTRADOR', 'ESTUDIANTE'] },
+    });
+    expect(iotStudRes.status).toBe(403);
+  });
 });

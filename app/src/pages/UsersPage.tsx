@@ -1,8 +1,8 @@
-import React, { useEffect, useState } from 'react';
-import { ShieldAlert, UserPlus, Power, Trash2 } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Check, Pencil, Power, Shield, ShieldAlert, Trash2, UserPlus, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { apiFetch } from '../services/api';
-import { AuthorizationDecision, PublicUser, Role } from '../types/models';
+import { AuthorizationDecision, Operation, PublicUser, RbacMatrix, Role } from '../types/models';
 import { DecisionBanner } from '../components/DecisionBanner';
 
 const ROLES: Role[] = ['ADMINISTRADOR', 'PROFESOR', 'TECNICO', 'ESTUDIANTE', 'AUDITOR'];
@@ -10,6 +10,8 @@ const ROLES: Role[] = ['ADMINISTRADOR', 'PROFESOR', 'TECNICO', 'ESTUDIANTE', 'AU
 export const UsersPage: React.FC = () => {
   const { user: currentUser } = useAuth();
   const [users, setUsers] = useState<PublicUser[]>([]);
+  const [rbacMatrix, setRbacMatrix] = useState<RbacMatrix | null>(null);
+  const [selectedRole, setSelectedRole] = useState<Role>(currentUser?.rol ?? 'ESTUDIANTE');
   const [error, setError] = useState<string | null>(null);
   const [decision, setDecision] = useState<AuthorizationDecision | null>(null);
 
@@ -18,23 +20,43 @@ export const UsersPage: React.FC = () => {
   const [rol, setRol] = useState<Role>('ESTUDIANTE');
   const [departamento, setDepartamento] = useState('Ciberseguridad');
 
+  const [editingUserId, setEditingUserId] = useState<string | null>(null);
+  const [editNombre, setEditNombre] = useState('');
+  const [editDepartamento, setEditDepartamento] = useState('');
+  const [editMfaHabilitado, setEditMfaHabilitado] = useState(false);
+
   const isAdmin = currentUser?.rol === 'ADMINISTRADOR';
 
-  const loadUsers = async () => {
+  const loadUsers = useCallback(async () => {
     setError(null);
-    const res = await apiFetch<{ users?: PublicUser[]; error?: string; decision?: AuthorizationDecision }>('/users');
+    const res = await apiFetch<{
+      users?: PublicUser[];
+      rbacMatrix?: RbacMatrix;
+      error?: string;
+      decision?: AuthorizationDecision;
+    }>('/users');
     if (res.ok && res.data.users) {
       setUsers(res.data.users);
+      if (res.data.rbacMatrix) {
+        setRbacMatrix(res.data.rbacMatrix);
+      }
     } else {
       setUsers([]);
       setError(res.data.error || 'Acceso denegado por el servidor.');
       if (res.data.decision) setDecision(res.data.decision);
     }
-  };
+
+    if (!res.ok || !res.data.rbacMatrix) {
+      const policiesRes = await apiFetch<{ rbacMatrix?: RbacMatrix }>('/policies');
+      if (policiesRes.ok && policiesRes.data.rbacMatrix) {
+        setRbacMatrix(policiesRes.data.rbacMatrix);
+      }
+    }
+  }, []);
 
   useEffect(() => {
     void loadUsers();
-  }, []);
+  }, [loadUsers]);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -50,6 +72,45 @@ export const UsersPage: React.FC = () => {
       await loadUsers();
     } else {
       setError(res.data.error || 'Operación denegada.');
+      if (res.data.decision) setDecision(res.data.decision);
+    }
+  };
+
+  const startEditing = (u: PublicUser) => {
+    setEditingUserId(u.id);
+    setEditNombre(u.nombre);
+    setEditDepartamento(u.departamento);
+    setEditMfaHabilitado(u.mfaHabilitado);
+    setError(null);
+    setDecision(null);
+  };
+
+  const cancelEditing = () => {
+    setEditingUserId(null);
+  };
+
+  const handleSaveEdit = async (userId: string) => {
+    setDecision(null);
+    setError(null);
+    const trimmedNombre = editNombre.trim();
+    const trimmedDepto = editDepartamento.trim();
+    if (!trimmedNombre || !trimmedDepto) {
+      setError('Nombre y departamento no pueden estar vacíos.');
+      return;
+    }
+    const res = await apiFetch<{ error?: string; decision?: AuthorizationDecision }>(`/users/${userId}`, {
+      method: 'PATCH',
+      body: {
+        nombre: trimmedNombre,
+        departamento: trimmedDepto,
+        mfaHabilitado: editMfaHabilitado,
+      },
+    });
+    if (res.ok) {
+      setEditingUserId(null);
+      await loadUsers();
+    } else {
+      setError(res.data.error || 'Denegado.');
       if (res.data.decision) setDecision(res.data.decision);
     }
   };
@@ -116,7 +177,7 @@ export const UsersPage: React.FC = () => {
         <div>
           <h2 className="text-xl font-bold">Módulo de identidades y usuarios (Parte 3)</h2>
           <p className="text-sm text-slate-400">
-            Registro, consulta, modificación, activación/desactivación de cuentas y asignación de roles protegida en servidor.
+            Registro, consulta, modificación, activación/desactivación de cuentas, asignación y consulta de roles protegida en servidor.
           </p>
         </div>
         {!isAdmin && (
@@ -204,79 +265,151 @@ export const UsersPage: React.FC = () => {
                 <th className="py-2 pr-3">Rol</th>
                 <th className="py-2 pr-3">Departamento</th>
                 <th className="py-2 pr-3">VLAN / Horario</th>
+                <th className="py-2 pr-3">Registro / MFA</th>
                 <th className="py-2 pr-3">Estado</th>
                 {isAdmin && <th className="py-2">Acciones admin</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60">
-              {users.map((u) => (
-                <tr key={u.id}>
-                  <td className="py-2.5 pr-3 font-mono text-slate-400">{u.id}</td>
-                  <td className="py-2.5 pr-3">
-                    <div className="font-medium text-slate-100">{u.nombre}</div>
-                    <div className="text-[11px] text-slate-400">{u.correo}</div>
-                  </td>
-                  <td className="py-2.5 pr-3">
-                    {isAdmin ? (
-                      <select
-                        value={u.rol}
-                        onChange={(e) => void handleRoleChange(u, e.target.value as Role)}
-                        className="rounded border border-slate-700 bg-slate-950 px-2 py-1 font-mono text-[11px]"
-                      >
-                        {ROLES.map((r) => (
-                          <option key={r} value={r}>
-                            {r}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <span className="rounded bg-indigo-500/20 px-2 py-0.5 font-mono text-[11px] text-indigo-300">
-                        {u.rol}
-                      </span>
-                    )}
-                  </td>
-                  <td className="py-2.5 pr-3">{u.departamento}</td>
-                  <td className="py-2.5 pr-3 font-mono text-[11px] text-slate-400">
-                    VLAN {u.vlanAsignada} · {u.horarioPermitido.inicio}:00–{u.horarioPermitido.fin}:00
-                  </td>
-                  <td className="py-2.5 pr-3">
-                    <span
-                      className={`rounded px-2 py-0.5 text-[11px] font-semibold ${
-                        u.estado === 'ACTIVO'
-                          ? 'bg-emerald-500/20 text-emerald-300'
-                          : 'bg-rose-500/20 text-rose-300'
-                      }`}
-                    >
-                      {u.estado}
-                    </span>
-                  </td>
-                  {isAdmin && (
-                    <td className="py-2.5">
-                      <div className="flex items-center gap-2">
-                        <button
-                          onClick={() => void handleToggleState(u)}
-                          title="Activar/Desactivar cuenta"
-                          className="rounded border border-slate-700 bg-slate-800 p-1.5 text-slate-200 hover:bg-slate-700"
-                        >
-                          <Power className="h-3.5 w-3.5" />
-                        </button>
-                        {u.id !== currentUser?.id && (
-                          <button
-                            onClick={() => void handleDelete(u)}
-                            title="Eliminar usuario"
-                            className="rounded border border-rose-500/30 bg-rose-950/40 p-1.5 text-rose-300 hover:bg-rose-900/50"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        )}
-                      </div>
+              {users.map((u) => {
+                const isEditing = isAdmin && editingUserId === u.id;
+                return (
+                  <tr key={u.id}>
+                    <td className="py-2.5 pr-3 font-mono text-slate-400">{u.id}</td>
+                    <td className="py-2.5 pr-3">
+                      {isEditing ? (
+                        <input
+                          type="text"
+                          aria-label="Editar nombre"
+                          value={editNombre}
+                          onChange={(e) => setEditNombre(e.target.value)}
+                          className="w-full rounded border border-indigo-500/60 bg-slate-950 px-2 py-1 text-xs text-slate-100"
+                        />
+                      ) : (
+                        <div className="font-medium text-slate-100">{u.nombre}</div>
+                      )}
+                      <div className="text-[11px] text-slate-400">{u.correo}</div>
                     </td>
-                  )}
-                </tr>
-              ))}
+                    <td className="py-2.5 pr-3">
+                      {isAdmin ? (
+                        <select
+                          aria-label={`Rol de ${u.nombre}`}
+                          value={u.rol}
+                          onChange={(e) => void handleRoleChange(u, e.target.value as Role)}
+                          className="rounded border border-slate-700 bg-slate-950 px-2 py-1 font-mono text-[11px]"
+                        >
+                          {ROLES.map((r) => (
+                            <option key={r} value={r}>
+                              {r}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <span className="rounded bg-indigo-500/20 px-2 py-0.5 font-mono text-[11px] text-indigo-300">
+                          {u.rol}
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-2.5 pr-3">
+                      {isEditing ? (
+                        <input
+                          type="text"
+                          aria-label="Editar departamento"
+                          value={editDepartamento}
+                          onChange={(e) => setEditDepartamento(e.target.value)}
+                          className="w-full rounded border border-indigo-500/60 bg-slate-950 px-2 py-1 text-xs text-slate-100"
+                        />
+                      ) : (
+                        u.departamento
+                      )}
+                    </td>
+                    <td className="py-2.5 pr-3 font-mono text-[11px] text-slate-400">
+                      VLAN {u.vlanAsignada} · {u.horarioPermitido.inicio}:00–{u.horarioPermitido.fin}:00
+                    </td>
+                    <td className="py-2.5 pr-3 text-[11px] text-slate-300">
+                      <div className="font-mono text-slate-400">
+                        {new Date(u.fechaRegistro).toLocaleDateString()}
+                      </div>
+                      {isEditing ? (
+                        <label className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-300">
+                          <input
+                            type="checkbox"
+                            checked={editMfaHabilitado}
+                            onChange={(e) => setEditMfaHabilitado(e.target.checked)}
+                          />
+                          MFA activo
+                        </label>
+                      ) : (
+                        <div className="text-[10px] text-slate-400">
+                          MFA: {u.mfaHabilitado ? 'Activo' : 'No'}
+                        </div>
+                      )}
+                    </td>
+                    <td className="py-2.5 pr-3">
+                      <span
+                        className={`rounded px-2 py-0.5 text-[11px] font-semibold ${
+                          u.estado === 'ACTIVO'
+                            ? 'bg-emerald-500/20 text-emerald-300'
+                            : 'bg-rose-500/20 text-rose-300'
+                        }`}
+                      >
+                        {u.estado}
+                      </span>
+                    </td>
+                    {isAdmin && (
+                      <td className="py-2.5">
+                        <div className="flex items-center gap-2">
+                          {isEditing ? (
+                            <>
+                              <button
+                                onClick={() => void handleSaveEdit(u.id)}
+                                title="Guardar cambios"
+                                className="rounded border border-emerald-500/40 bg-emerald-950/40 p-1.5 text-emerald-300 hover:bg-emerald-900/50"
+                              >
+                                <Check className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                onClick={cancelEditing}
+                                title="Cancelar edición"
+                                className="rounded border border-slate-700 bg-slate-800 p-1.5 text-slate-300 hover:bg-slate-700"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              onClick={() => startEditing(u)}
+                              title="Editar información"
+                              className="rounded border border-slate-700 bg-slate-800 p-1.5 text-slate-200 hover:bg-slate-700"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                          <button
+                            onClick={() => void handleToggleState(u)}
+                            title="Activar/Desactivar cuenta"
+                            className="rounded border border-slate-700 bg-slate-800 p-1.5 text-slate-200 hover:bg-slate-700"
+                          >
+                            <Power className="h-3.5 w-3.5" />
+                          </button>
+                          {u.id !== currentUser?.id && (
+                            <button
+                              onClick={() => void handleDelete(u)}
+                              title="Eliminar usuario"
+                              className="rounded border border-rose-500/30 bg-rose-950/40 p-1.5 text-rose-300 hover:bg-rose-900/50"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
               {users.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="py-6 text-center text-slate-400">
+                  <td colSpan={isAdmin ? 8 : 7} className="py-6 text-center text-slate-400">
                     Sin usuarios visibles para este rol.
                   </td>
                 </tr>
@@ -285,6 +418,77 @@ export const UsersPage: React.FC = () => {
           </table>
         </div>
       </div>
+
+      {/* Consulta de permisos asociados a cada rol (Parte 3) */}
+      {rbacMatrix && (
+        <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-100">
+                <Shield className="h-4 w-4 text-indigo-400" />
+                Consultar permisos asociados a cada rol (Parte 3)
+              </h3>
+              <p className="text-xs text-slate-400">
+                Permisos vigentes en la matriz RBAC del servidor para cada uno de los cinco perfiles del laboratorio.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {ROLES.map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  onClick={() => setSelectedRole(r)}
+                  className={`rounded-lg px-2.5 py-1 font-mono text-[11px] font-semibold transition ${
+                    selectedRole === r
+                      ? 'bg-indigo-600 text-white'
+                      : 'border border-slate-700 bg-slate-950 text-slate-300 hover:border-indigo-500'
+                  }`}
+                >
+                  {r}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-slate-800 text-slate-400">
+                <tr>
+                  <th className="py-2 pr-3">Operación</th>
+                  <th className="py-2 pr-3">Permiso ({selectedRole})</th>
+                  <th className="py-2">Justificación técnica</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/60">
+                {(Object.keys(rbacMatrix) as Operation[]).map((op) => {
+                  const cell = rbacMatrix[op][selectedRole];
+                  return (
+                    <tr key={op}>
+                      <td className="py-2 pr-3 font-mono text-[11px] text-slate-200">{op}</td>
+                      <td className="py-2 pr-3">
+                        <span
+                          className={`inline-block rounded px-2 py-0.5 text-[10px] font-semibold ${
+                            cell.permiso === 'SI'
+                              ? 'bg-emerald-500/20 text-emerald-300'
+                              : cell.permiso === 'CONDICIONAL'
+                              ? 'bg-amber-500/20 text-amber-300'
+                              : 'bg-rose-500/20 text-rose-300'
+                          }`}
+                        >
+                          {cell.permiso === 'CONDICIONAL'
+                            ? `COND (${cell.condicion})`
+                            : cell.permiso}
+                        </span>
+                      </td>
+                      <td className="py-2 text-slate-300">{cell.justificacion}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
