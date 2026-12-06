@@ -8,6 +8,8 @@ dist/
 build/
 api/dist/
 app/dist/
+deploy-package/
+deploy.zip
 *.tsbuildinfo
 
 # Environment and secrets (NEVER commit)
@@ -19,6 +21,7 @@ local.settings.json
 *.key
 *.pfx
 *.p12
+*.publishsettings
 
 # Logs and caches
 *.log

@@ -28,7 +28,7 @@ function resolveRuntimeSecret(
 
   if (isProductionRuntime()) {
     console.warn(
-      `[CyAS Security] ${envVar} no está configurada; se generó una clave efímera CSPRNG. Configure ${envVar} en Azure Static Web Apps -> Environment variables.`
+      `[CyAS Security] ${envVar} no está configurada; se generó una clave efímera CSPRNG. Configure ${envVar} en Azure App Service -> Environment variables (App Settings).`
     );
   }
 

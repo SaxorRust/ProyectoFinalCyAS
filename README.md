@@ -12,12 +12,12 @@ Plataforma integral de control de acceso para un laboratorio universitario que c
 | Componente | Tecnología | Ubicación |
 | :--- | :--- | :--- |
 | **Interfaz de usuario (8 vistas)** | React 19 + TypeScript + Vite + Tailwind CSS v4 | [`app/`](app/) |
-| **Zona de confianza (PEP + PDP + API)** | Azure Functions v4 (Node.js 22 + TypeScript) | [`api/`](api/) |
+| **Zona de confianza (PEP + PDP + API)** | Servidor unificado Node.js 22 + TypeScript (compatible Azure Functions v4) | [`api/src/server.ts`](api/src/server.ts) / [`api/src/index.ts`](api/src/index.ts) |
 | **Autenticación y MFA** | Sesiones firmadas HMAC-SHA256 + MFA simulado + soporte opcional Microsoft Entra ID (`/.auth/login/aad`) | [`api/src/middleware/pep.ts`](api/src/middleware/pep.ts) |
 | **Motor de autorización (PDP)** | Evaluación en capas: Autenticación/ABAC-01 → Recurso → RBAC → ABAC → ACL → ReBAC | [`api/src/engine/pdpEngine.ts`](api/src/engine/pdpEngine.ts) |
 | **Segmentación de red y ACL** | VLAN 10–50 + reglas ordenadas con denegación por defecto | [`api/src/engine/aclEngine.ts`](api/src/engine/aclEngine.ts) |
 | **Pruebas de seguridad (`P01–P15`)** | Vitest + endpoint `/api/tests` (RF11) | [`api/src/tests/security.test.ts`](api/src/tests/security.test.ts) |
-| **Despliegue en la nube** | Azure Static Web Apps (**Plan Free**) + GitHub Actions | [`.github/workflows/azure-static-web-apps.yml`](.github/workflows/azure-static-web-apps.yml) |
+| **Despliegue en la nube** | Azure App Service Linux (**Plan Free `F1`**, `NODE:22-lts`) + GitHub Actions | [`.github/workflows/azure-app-service.yml`](.github/workflows/azure-app-service.yml) |
 
 ---
 
@@ -86,61 +86,66 @@ Las 15 pruebas obligatorias (`P01–P15`), las 5 pruebas de IoT, la inmutabilida
 
 ---
 
-## Despliegue en Microsoft Azure (Plan Free)
+## Despliegue en Microsoft Azure (Plan Gratuito `F1` — Azure App Service)
 
-### Opción recomendada (Azure CLI + GitHub CLI en entorno local)
+### Hallazgo técnico en *Azure for Students* (`sys.regionrestriction`)
 
-Crear el recurso sin `--source` evita que Azure genere un segundo workflow duplicado, reutilizando directamente [`.github/workflows/azure-static-web-apps.yml`](.github/workflows/azure-static-web-apps.yml):
+Durante la verificación en la suscripción estudiantil (*Azure for Students*), la política de sistema `sys.regionrestriction` (`b86dabb9-b578-4d7b-b842-3b45e95769a1`, `assignmentType: System`, `mode: Indexed`, `effect: deny`, sin exenciones) restringe el despliegue únicamente a `{eastus, mexicocentral, germanywestcentral, chilecentral, norwayeast}`, mientras que `Microsoft.Web/staticSites` solo soporta `{Central US, East US 2, West US 2, West Europe, East Asia}` (intersección vacía $\rightarrow$ error `RequestDisallowedByPolicy`).
+
+Para mantener un entorno **100% gratuito (\$0/mes)** sin cambiar a planes de pago, la plataforma se despliega en **Azure App Service (Linux, SKU Free `F1`, `NODE:22-lts`)** mediante el servidor unificado [`api/src/server.ts`](api/src/server.ts), que sirve el frontend compilado y los endpoints `/api/*` en un mismo origen.
+
+### Aprovisionamiento recomendado (Azure CLI + GitHub CLI en local)
 
 ```bash
 RG="rg-cyas-buap"
-LOC="eastus2"          # Otras regiones válidas en Free: centralus, westus2, westeurope, eastasia
-APP="swa-cyas-plataforma"
+LOC="eastus"           # Regiones permitidas: eastus, mexicocentral, germanywestcentral, chilecentral, norwayeast
+PLAN="asp-cyas-free"
+APP="app-cyas-plataforma-<sufijo-unico>"
 
 az group create --name "$RG" --location "$LOC"
-az staticwebapp create --name "$APP" --resource-group "$RG" --location "$LOC" --sku Free
+az appservice plan create --name "$PLAN" --resource-group "$RG" --location "$LOC" --sku F1 --is-linux
+az webapp create --name "$APP" --resource-group "$RG" --plan "$PLAN" --runtime "NODE:22-lts"
+
+# Endurecimiento HTTPS y TLS
+az webapp update --name "$APP" --resource-group "$RG" --https-only true --output none
+az webapp config set --name "$APP" --resource-group "$RG" --min-tls-version "1.2" --ftps-state "Disabled" --startup-file "node dist/src/server.js" --output none
 
 # Variables de entorno seguras en Azure (sin imprimir valores)
-az staticwebapp appsettings set \
+az webapp config appsettings set \
   --name "$APP" \
   --resource-group "$RG" \
-  --setting-names \
+  --settings \
     SESSION_SIGNING_SECRET="$(openssl rand -hex 32)" \
     PASSWORD_HASH_SALT="$(openssl rand -hex 16)" \
     STRICT_SECRETS="true" \
+    SCM_DO_BUILD_DURING_DEPLOYMENT="false" \
   --output none
 
-# Pasar el deployment token directo a GitHub Secrets y disparar despliegue
-az staticwebapp secrets list --name "$APP" --resource-group "$RG" --query "properties.apiKey" -o tsv \
-  | gh secret set AZURE_STATIC_WEB_APPS_API_TOKEN -R SaxorRust/ProyectoFinalCyAS
+# Habilitar SCM para publish profile y enviarlo por pipe directo a GitHub Secrets
+az resource update --resource-group "$RG" --name scm --namespace Microsoft.Web \
+  --resource-type basicPublishingCredentialsPolicies --parent "sites/${APP}" --set properties.allow=true --output none
 
-gh workflow run azure-static-web-apps.yml -R SaxorRust/ProyectoFinalCyAS --ref main -f deploy=true
+az webapp deployment list-publishing-profiles --name "$APP" --resource-group "$RG" --xml \
+  | gh secret set AZURE_WEBAPP_PUBLISH_PROFILE -R SaxorRust/ProyectoFinalCyAS
+gh variable set AZURE_WEBAPP_NAME -R SaxorRust/ProyectoFinalCyAS --body "$APP"
+
+gh workflow run azure-app-service.yml -R SaxorRust/ProyectoFinalCyAS --ref main -f deploy=true
 ```
-
-### Alternativa manual (Azure Portal)
-
-1. Crear un recurso **Azure Static Web Apps** seleccionando el plan **Free** en la suscripción estudiantil (*Azure for Students*).
-2. Conectar este repositorio de GitHub y rama `main` con los parámetros:
-   - **App location:** `/app`
-   - **Api location:** `/api`
-   - **Output location:** `dist`
-3. Verificar que el secreto `AZURE_STATIC_WEB_APPS_API_TOKEN` quedó registrado en GitHub Actions (**Settings → Secrets and variables → Actions**).
-4. Definir `SESSION_SIGNING_SECRET`, `PASSWORD_HASH_SALT` y `STRICT_SECRETS=true` en las variables de entorno (*Environment variables*) del recurso en Azure Portal (ver [`api/.env.example`](api/.env.example) para desarrollo local).
 
 ---
 
 ## Pipeline CI/CD y controles DevSecOps (GitHub Actions)
 
-El flujo [`.github/workflows/azure-static-web-apps.yml`](.github/workflows/azure-static-web-apps.yml) y [`.github/dependabot.yml`](.github/dependabot.yml) automatizan los controles de calidad, seguridad y entrega continua sobre Node.js 22:
+El flujo [`.github/workflows/azure-app-service.yml`](.github/workflows/azure-app-service.yml) y [`.github/dependabot.yml`](.github/dependabot.yml) automatizan los controles de calidad, seguridad y entrega continua sobre Node.js 22:
 
 | Control | Herramienta / Verificación | Bloqueante |
 | :--- | :--- | :--- |
-| **Compilación y sintaxis** | Validación JSON/YAML/TOML, `tsc --noEmit`, `tsc`, `vite build` y suite `P01–P15` (`vitest`) | Sí |
+| **Compilación y sintaxis** | Validación JSON/YAML/TOML, `tsc --noEmit`, `tsc`, `vite build`, prueba HTTP/smoke del paquete standalone y suite `P01–P15` (`vitest`) | Sí |
 | **Calidad de código y buenas prácticas** | ESLint (`--max-warnings=0`), `typescript-eslint`, `eslint-plugin-react-hooks`, `.editorconfig` | Sí |
-| **Vulnerabilidades básicas (SAST y config)** | `eslint-plugin-security`, Trivy (`vuln,misconfig` `HIGH,CRITICAL`) y cabeceras en [`app/public/staticwebapp.config.json`](app/public/staticwebapp.config.json) | Sí |
+| **Vulnerabilidades básicas (SAST y config)** | `eslint-plugin-security`, Trivy (`vuln,misconfig` `HIGH,CRITICAL`) y cabeceras HTTP de seguridad en [`api/src/server.ts`](api/src/server.ts) | Sí |
 | **Dependencias obsoletas y vulnerables** | `npm audit --audit-level=moderate`, reporte `npm outdated` en resumen y Dependabot semanal | Sí (`audit`) |
-| **Inspección y manejo de secretos** | Gitleaks (`.gitleaks.toml`), bloqueo de `.env`/llaves en git y secretos dinámicos por variables de entorno | Sí |
-| **CI/CD a Azure Static Web Apps** | `Azure/static-web-apps-deploy` (`node:22`, previews por PR y limpieza al cerrar PR) cuando `AZURE_STATIC_WEB_APPS_API_TOKEN` está configurado | Sí (al existir secreto) |
+| **Inspección y manejo de secretos** | Gitleaks (`.gitleaks.toml`), bloqueo de `.env`/`.publishsettings`/llaves en git y secretos dinámicos por variables de entorno | Sí |
+| **CI/CD a Azure App Service (`F1`)** | `Azure/webapps-deploy` (`NODE:22-lts`, paquete standalone zip y verificación `/api/health`) cuando `AZURE_WEBAPP_PUBLISH_PROFILE` está configurado | Sí (al existir secreto) |
 
 ### Comandos locales de verificación
 

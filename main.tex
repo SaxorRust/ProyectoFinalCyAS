@@ -170,8 +170,8 @@
       and auditor---and combines role-based (RBAC), attribute-based (ABAC) and relationship-based
       (ReBAC) models in a single decision engine that denies by default and explains every
       decision. It includes identity and resource administration, simulated IoT devices, network
-      segmentation with ACLs and an audit module, and it is deployed as a static web application
-      on Azure. Fifteen functional and negative test cases verify that unauthorized operations are
+      segmentation with ACLs and an audit module, and it is deployed on Azure App Service
+      (Linux Free plan \texttt{F1}). Fifteen functional and negative test cases verify that unauthorized operations are
       blocked, including privilege escalation, disabled accounts, cross-segment access and audit
       tampering. Limitations derived from the \textit{Azure for Students} subscription are
       documented together with the proposed hardening for a production environment.}
@@ -205,7 +205,7 @@ A university computing laboratory operates heterogeneous assets—workstations, 
   \item Incorporate four contextual ABAC rules and two ReBAC relationship scenarios into a default-deny PDP.
   \item Simulate IoT devices (electronic lock, access sensor, monitoring unit) and VLAN 10--50 segmentation with ACLs.
   \item Integrate authentication with MFA verification and document Microsoft Entra ID limitations on \textit{Azure for Students}.
-  \item Deploy on Azure Static Web Apps (Free) via GitHub Actions and validate security with fifteen test cases (\texttt{P01--P15}).
+  \item Deploy on a \$0 Azure App Service (Free \texttt{F1}) environment via GitHub Actions, document the \textit{Azure for Students} regional policy finding, and validate security with fifteen test cases (\texttt{P01--P15}).
 \end{itemize}
 
 
@@ -306,7 +306,7 @@ The platform is organized into seven decoupled components that keep administrati
 (4)~\textbf{Resource Module}: represents protected workstations, servers, switches, and academic services with classification and ownership metadata.
 (5)~\textbf{Audit Module}: append-only event log (\texttt{api/src/store/memoryStore.ts}) recording every authentication, authorization, and administrative event without exposing destructive endpoints.
 (6)~\textbf{Network and IoT Module}: models VLANs 10--50, priority-ordered ACLs (\texttt{api/src/engine/aclEngine.ts}), and three simulated IoT devices on VLAN~40.
-(7)~\textbf{Deployment Environment}: Azure Static Web Apps (Free tier) with managed Azure Functions v4 (Node.js~22 / TypeScript) deployed via GitHub Actions \citep{microsoft_swa}.
+(7)~\textbf{Deployment Environment}: Azure App Service on Linux (Free \texttt{F1} tier, \texttt{NODE:22-lts}) serving both the compiled React SPA and the \texttt{/api} backend from a single Node.js~22 process (\texttt{api/src/server.ts}), deployed via GitHub Actions \citep{microsoft_app_service}.
 
 \begin{figure}[H]
   \centering
@@ -315,7 +315,7 @@ The platform is organized into seven decoupled components that keep administrati
   \label{fig:architecture}
 \end{figure}
 
-\noindent\textbf{Technology stack justification:} TypeScript end-to-end ensures shared, strongly typed contracts between the React frontend and the Azure Functions v4 backend. Managed Functions inside Azure Static Web Apps Free provide genuine server-side authorization enforcement at \$0 cost, avoiding the insecurity of client-only JavaScript checks. An in-memory seeded store with JSON/CSV export avoids registering additional paid or restricted Azure resource providers in \textit{Azure for Students}, while Vitest automates repeatable execution of all fifteen security test cases (\texttt{P01--P15}).
+\noindent\textbf{Technology stack justification:} TypeScript end-to-end ensures shared, strongly typed contracts between the React frontend and the Node.js~22 backend (\texttt{api/src/server.ts}, preserving compatibility with the Azure Functions~v4 handler in \texttt{api/src/index.ts}). Running a single-origin Node.js server on Azure App Service Free \texttt{F1} provides genuine server-side authorization enforcement at \$0 cost while avoiding the regional policy conflict on Static Web Apps in \textit{Azure for Students}. An in-memory seeded store with JSON/CSV export avoids registering additional paid or restricted Azure resource providers, while Vitest automates repeatable execution of all fifteen security test cases (\texttt{P01--P15}).
 
 \subsection{Roles and Permissions}
 \label{sec:roles}
@@ -408,11 +408,11 @@ Following the ABAC security considerations of \citet{nist_sp_800_162} and the la
     A04 & Unauthorized policy edit & Critical & Non-admin tries to disable ABAC/ReBAC rules or alter the RBAC matrix. & \texttt{PATCH /api/policies} restricted to \texttt{ADMINISTRADOR} via PEP; denied attempts logged. \\
     A05 & Audit log tampering & High & User or read-only auditor tries to edit or delete audit records to hide activity. & Append-only store; \texttt{DELETE/PUT/PATCH /api/audit} always returns \texttt{403 AUDIT-IMMUTABLE} and logs attempt. \\
     A06 & Unauthorized VLAN access & High & Host in VLAN~30 (Students) or VLAN~40 (IoT) connects directly to VLAN~10 (Admin) or VLAN~50 SSH. & Priority-ordered ACL engine (\texttt{ACL-01}, \texttt{ACL-02}, \texttt{ACL-03}) with implicit \texttt{ACL-DEFAULT} deny. \\
-    A07 & Client-side bypass / IDOR & High & User manipulates browser JS or guesses a direct resource ID/URL. & All authorization decisions execute inside Azure Functions (\texttt{/api}); resource existence + policy verified. \\
+    A07 & Client-side bypass / IDOR & High & User manipulates browser JS or guesses a direct resource ID/URL. & All authorization decisions execute on the Node.js server (\texttt{/api}); resource existence + policy verified. \\
     A08 & IoT device abuse & High & Disabled or untrusted lock/sensor/monitor attempts an operation. & \texttt{ABAC-04} checks device \texttt{estado}, \texttt{confiable}, role allow-list, and \texttt{ReBAC-02} before executing. \\
     A09 & ABAC/ReBAC context failure & Med-High & Technician edits equipment outside 08:00--18:00 or professor edits another teacher's group. & PDP evaluates \texttt{ABAC-03}, \texttt{ReBAC-01}, and \texttt{ReBAC-02} on every request. \\
     A10 & Secret leakage in GitHub & High & Committing passwords, API tokens, \texttt{.env} files, or personal credentials. & Strict \texttt{.gitignore}, GitHub Actions secrets, fictional test accounts, no plaintext passwords. \\
-    A11 & Overbroad Azure IAM / billing & Med-High & Assigning \texttt{Owner} broadly or enabling paid Azure tiers. & Least-privilege IAM, Azure Static Web Apps Free tier only, cost check and post-demo cleanup. \\
+    A11 & Overbroad Azure IAM / billing & Med-High & Assigning \texttt{Owner} broadly or enabling paid Azure tiers. & Least-privilege IAM, Azure App Service Free (\texttt{F1}) tier only, cost check and post-demo cleanup. \\
     A12 & Malformed inputs / injection & Medium & Crafted payloads in forms, evaluation queries, or audit filters. & Server-side input sanitization (\texttt{sanitizeText}), strict TypeScript validation, safe JSON parsing. \\
     \bottomrule
   \end{tabularx}
@@ -442,7 +442,7 @@ The PDP (\texttt{api/src/engine/pdpEngine.ts}) receives \texttt{\{identidadId, r
 \label{sec:impl-auth}
 
 The platform implements a hybrid authentication architecture separating \emph{authentication} (verifying identity via credentials + second factor) from \emph{authorization} (PDP evaluation on every request):
-(1)~When deployed on Azure Static Web Apps, the PEP reads the \texttt{x-ms-client-principal} header injected by Microsoft Entra ID (\texttt{/.auth/login/aad}).
+(1)~When Easy Auth / Microsoft Entra ID is enabled on Azure App Service, the PEP reads the \texttt{x-ms-client-principal} header injected by the platform (\texttt{/.auth/login/aad}).
 (2)~Because the institutional BUAP Entra ID tenant returns \texttt{HTTP 401} for student-managed app registrations and MFA configuration requires administrative tenant privileges or paid P1/P2 licenses, the platform also provides a server-signed \texttt{HMAC-SHA256} session flow (\texttt{/api/auth/login}) with a simulated TOTP MFA challenge (\texttt{482910}) for all privileged profiles. If a user omits or fails the MFA code, the server returns \texttt{HTTP 401} (\texttt{AUTH-MFA-FAILED}), denies token issuance, and logs the failed attempt. Fig.~\ref{fig:auth-flow} illustrates the end-to-end authentication and authorization flow.
 
 \begin{figure}[H]
@@ -571,11 +571,15 @@ All fifteen mandatory security test cases (\texttt{P01--P15}) were automated in 
 \section{Azure Deployment}
 \label{sec:deployment}
 
-The application is configured for deployment on \textbf{Azure Static Web Apps (Free plan)} using the team's reserved \textit{Azure for Students} subscription (zero billing, no payment method attached) and GitHub Actions (\texttt{.github/workflows/azure-static-web-apps.yml}). Before deploying, the workflow runs \texttt{npm ci}, \texttt{npm run build}, and \texttt{npm test} inside \texttt{/api} as a security gate, then deploys \texttt{app\_location: "/app"}, \texttt{api\_location: "/api"}, and \texttt{output\_location: "dist"} using \texttt{AZURE\_STATIC\_WEB\_APPS\_API\_TOKEN} stored as a GitHub Actions secret.
+\noindent\textbf{Empirical regional policy finding (\textit{Azure for Students}):} Although the initial design targeted Azure Static Web Apps (Free) \citep{microsoft_swa}, querying the resource provider and subscription policy assignments via Azure CLI revealed an empty regional intersection:
+(1)~\texttt{Microsoft.Web/staticSites} (\texttt{SupportsLocation}, subject to \texttt{Indexed} Azure Policies) is available only in \texttt{Central US}, \texttt{East US 2}, \texttt{West US 2}, \texttt{West Europe}, and \texttt{East Asia};
+(2)~the system-managed subscription policy \texttt{sys.regionrestriction} (built-in definition \texttt{b86dabb9-b578-4d7b-b842-3b45e95769a1}, \textit{Allowed resource deployment regions}, \texttt{assignmentType: System}, \texttt{mode: Indexed}, \texttt{effect: deny}, zero exemptions) restricts deployments exclusively to \texttt{eastus}, \texttt{mexicocentral}, \texttt{germanywestcentral}, \texttt{chilecentral}, and \texttt{norwayeast} \citep{microsoft_azure_policy}. Because the intersection is empty ($\emptyset$) and \texttt{System} policies cannot be altered or exempted at the subscription level, deploying Static Web Apps fails deterministically with \texttt{RequestDisallowedByPolicy}.
 
-\noindent\textbf{Azure IAM vs. Application RBAC (Part~12):} Azure RBAC governs the \emph{control plane} (who can create, configure, or delete the Static Web App resource group under least privilege—avoiding unnecessary \texttt{Owner} assignments), whereas the platform's internal PDP governs the \emph{data/application plane} (students, professors, technicians, auditors, IoT, and ACLs). Consequently, Azure IAM never replaces application-level authorization. After final evaluation, temporary resources are reviewed in Cost Management (\$0) and cleaned up without deleting the subscription (Part~13).
+\noindent\textbf{Free-tier alternative (\(\$0\) App Service \texttt{F1}):} To preserve a strictly \$0~cost environment without upgrading to paid tiers, the platform pivots to \textbf{Azure App Service on Linux (Free \texttt{F1} tier, \texttt{NODE:22-lts})} deployed in an allowed region (e.g., \texttt{eastus}) \citep{microsoft_app_service}. A unified zero-dependency Node.js~22 server (\texttt{api/src/server.ts}) serves both the compiled React SPA and all \texttt{/api/*} routes under a single origin, enforcing HTTPS-only traffic, TLS~1.2, disabled FTPS, security response headers (CSP, HSTS, \texttt{X-Frame-Options: DENY}, \texttt{nosniff}, \texttt{Cache-Control: no-store}), and runtime secrets (\texttt{SESSION\_SIGNING\_SECRET}, \texttt{PASSWORD\_HASH\_SALT}, \texttt{STRICT\_SECRETS=true}) in Azure App Settings. The DevSecOps pipeline (\texttt{.github/workflows/azure-app-service.yml}) runs syntax/build/smoke checks, Vitest (\texttt{P01--P15}), ESLint SAST, Trivy, \texttt{npm audit}, and Gitleaks before deploying the packaged bundle via \texttt{Azure/webapps-deploy} using \texttt{AZURE\_WEBAPP\_PUBLISH\_PROFILE}.
 
-\evidenciaPendiente{Deployment, IAM, Costs \& Cleanup}{Insert sanitized screenshots of the Azure Static Web Apps Free resource, public URL running in an external browser, IAM role assignments, \$0 Cost Management view, and final cleanup confirmation.}
+\noindent\textbf{Azure IAM vs. Application RBAC (Part~12):} Azure RBAC governs the \emph{control plane} (who can create, configure, or delete the App Service resource group under least privilege—avoiding unnecessary \texttt{Owner} assignments), whereas the platform's internal PDP governs the \emph{data/application plane} (students, professors, technicians, auditors, IoT, and ACLs). Consequently, Azure IAM never replaces application-level authorization. After final evaluation, temporary resources are reviewed in Cost Management (\$0) and cleaned up without deleting the subscription (Part~13).
+
+\evidenciaPendiente{Deployment, Policy Finding, IAM, Costs \& Cleanup}{Insert sanitized screenshots of the Azure CLI \texttt{sys.regionrestriction} policy output, the Azure App Service Free (\texttt{F1}) resource, public URL running in an external browser, IAM role assignments, \$0 Cost Management view, and final cleanup confirmation.}
 
 % ============================================================================
 % 7. ANÁLISIS DE SEGURIDAD Y LIMITACIONES
@@ -605,7 +609,7 @@ Following the Azure Cloud Adoption Framework for identity and access management 
   \end{tabularx}
 \end{table}
 
-\noindent\textbf{Observed limitations in \textit{Azure for Students}:} Consistent with Practice~10, the institutional BUAP Entra ID tenant returns \texttt{HTTP 401} for student-managed app registrations and blocks custom Conditional Access / MFA policies; additionally, certain resource providers are unregistered and regional quotas restrict database services. Using Azure Static Web Apps Free with Managed Functions and an in-memory seeded store guarantees \$0 cost while preserving real server-side PEP/PDP enforcement, at the trade-off that state resets on serverless cold starts (documented for replacement by Azure PostgreSQL or Cosmos DB in production).
+\noindent\textbf{Observed limitations in \textit{Azure for Students}:} Consistent with Practice~10, the institutional BUAP Entra ID tenant returns \texttt{HTTP 401} for student-managed app registrations and blocks custom Conditional Access / MFA policies; additionally, the system policy \texttt{sys.regionrestriction} blocks \texttt{Microsoft.Web/staticSites} in all five Static Web Apps regions, and regional quotas restrict managed database services. Pivoting to Azure App Service Linux Free (\texttt{F1}) with a unified Node.js~22 server (\texttt{api/src/server.ts}) and an in-memory seeded store preserves \$0~cost and real server-side PEP/PDP enforcement, at the trade-off of Free-tier CPU quotas (60~minutes/day), no deployment slots, and state reset on app restarts (documented for replacement by Azure PostgreSQL or Cosmos DB in production).
 
 
 % ============================================================================
