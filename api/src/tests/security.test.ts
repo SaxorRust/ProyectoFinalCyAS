@@ -77,6 +77,58 @@ describe('Suite de pruebas de seguridad CyAS (P01–P15 + PEP + IoT + Auditoría
     expect(disabled.status).toBe(403);
   });
 
+  it('Parte 6 (anti-spoofing A03): rechaza cabecera x-ms-client-principal falsificada cuando Easy Auth no está habilitado', async () => {
+    const forgedPrincipal = Buffer.from(
+      JSON.stringify({ userDetails: 'admin.lab@demo.buap.edu' }),
+      'utf8'
+    ).toString('base64');
+
+    const prevEasyAuth = process.env.WEBSITE_AUTH_ENABLED;
+    const prevAllow = process.env.ALLOW_EASY_AUTH_HEADER;
+    try {
+      delete process.env.WEBSITE_AUTH_ENABLED;
+      delete process.env.ALLOW_EASY_AUTH_HEADER;
+
+      // Sin Easy Auth habilitado, el intento de suplantar al admin vía header debe ser rechazado (401)
+      const spoofUsers = await handleApiRequest({
+        method: 'GET',
+        path: '/api/users',
+        query: {},
+        headers: { 'x-ms-client-principal': forgedPrincipal },
+        body: null,
+      });
+      expect(spoofUsers.status).toBe(401);
+
+      const spoofMe = await handleApiRequest({
+        method: 'GET',
+        path: '/api/auth/me',
+        query: {},
+        headers: { 'x-ms-client-principal': forgedPrincipal },
+        body: null,
+      });
+      expect(spoofMe.status).toBe(401);
+
+      // Con WEBSITE_AUTH_ENABLED=True (proxy Easy Auth en Azure), sí resuelve la identidad
+      process.env.WEBSITE_AUTH_ENABLED = 'True';
+      const easyAuthMe = await handleApiRequest({
+        method: 'GET',
+        path: '/api/auth/me',
+        query: {},
+        headers: { 'x-ms-client-principal': forgedPrincipal },
+        body: null,
+      });
+      expect(easyAuthMe.status).toBe(200);
+      expect(
+        (easyAuthMe.body as { session: { proveedor: string; rol: string } }).session.proveedor
+      ).toBe('MICROSOFT_ENTRA_ID');
+    } finally {
+      if (prevEasyAuth === undefined) delete process.env.WEBSITE_AUTH_ENABLED;
+      else process.env.WEBSITE_AUTH_ENABLED = prevEasyAuth;
+      if (prevAllow === undefined) delete process.env.ALLOW_EASY_AUTH_HEADER;
+      else process.env.ALLOW_EASY_AUTH_HEADER = prevAllow;
+    }
+  });
+
   it('PEP en servidor: bloquea escalamiento de privilegios y modificación de políticas desde estudiante (P02, P14)', async () => {
     const studentToken = await loginAs('estudiante.cyas@demo.buap.edu', false);
 

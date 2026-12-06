@@ -27,8 +27,15 @@ export function resolveIdentityFromHeaders(headers: Record<string, string | unde
     }
   }
 
-  // 2. Principal inyectado por Azure Static Web Apps / Microsoft Entra ID
-  const swaPrincipal = headers['x-ms-client-principal'] || headers['X-MS-CLIENT-PRINCIPAL'];
+  // 2. Principal inyectado por Azure App Service Easy Auth / Static Web Apps (Entra ID)
+  // Solo se confía en esta cabecera cuando Easy Auth está realmente habilitado en el host;
+  // de lo contrario un cliente externo podría falsificarla (mitigación de spoofing A03).
+  const easyAuthEnabled =
+    process.env.WEBSITE_AUTH_ENABLED === 'True' ||
+    process.env.ALLOW_EASY_AUTH_HEADER === 'true';
+  const swaPrincipal = easyAuthEnabled
+    ? headers['x-ms-client-principal'] || headers['X-MS-CLIENT-PRINCIPAL']
+    : undefined;
   if (swaPrincipal) {
     try {
       const decoded = JSON.parse(Buffer.from(swaPrincipal, 'base64').toString('utf8')) as {

@@ -497,7 +497,7 @@ The PDP (\texttt{api/src/engine/pdpEngine.ts}) receives \texttt{\{identidadId, r
 \label{sec:impl-auth}
 
 The platform implements a hybrid authentication architecture separating \emph{authentication} (verifying identity via credentials + second factor) from \emph{authorization} (PDP evaluation on every request):
-(1)~When Easy Auth / Microsoft Entra ID is enabled on Azure App Service, the PEP reads the \texttt{x-ms-client-principal} header injected by the platform (\texttt{/.auth/login/aad}).
+(1)~When Easy Auth / Microsoft Entra ID is genuinely enabled on Azure App Service (\texttt{WEBSITE\_AUTH\_ENABLED=True}), the PEP reads the platform-injected \texttt{x-ms-client-principal} header (\texttt{/.auth/login/aad}); otherwise, client-supplied instances of this header are strictly ignored to prevent identity spoofing (\texttt{A03}).
 (2)~Because the institutional BUAP Entra ID tenant returns \texttt{HTTP 401} for student-managed app registrations and MFA configuration requires administrative tenant privileges or paid P1/P2 licenses, the platform also provides a server-signed \texttt{HMAC-SHA256} session flow (\texttt{/api/auth/login}) with a simulated TOTP MFA challenge (\texttt{482910}) for all privileged profiles. If a user omits or fails the MFA code, the server returns \texttt{HTTP 401} (\texttt{AUTH-MFA-FAILED}), denies token issuance, and logs the failed attempt. Fig.~\ref{fig:auth-flow} illustrates the end-to-end authentication and authorization flow.
 
 \begin{figure}[H]
@@ -525,7 +525,7 @@ The platform implements a hybrid authentication architecture separating \emph{au
   \label{fig:auth-flow}
 \end{figure}
 
-\noindent\textbf{Proposed production MFA configuration:} In an institutional production tenant with Entra ID P1, enable \emph{Conditional Access} requiring Microsoft Authenticator or FIDO2 security keys for \texttt{ADMINISTRADOR}, \texttt{PROFESOR}, \texttt{TECNICO}, and \texttt{AUDITOR} groups, paired with short-lived OAuth~2.0 / OIDC JWTs validated by Azure Functions.
+\noindent\textbf{Additional MFA factors and production proposal:} Strong MFA combines at least two independent factor categories: \emph{knowledge} (password/PIN), \emph{possession} (TOTP authenticator apps, Microsoft Authenticator push with number matching, FIDO2/Passkey security keys, or OATH hardware tokens), and \emph{inherence} (biometrics via Windows Hello for Business or device passkeys). In an institutional production tenant with Entra ID P1, \emph{Conditional Access} policies should enforce phishing-resistant MFA (FIDO2 or Authenticator) for \texttt{ADMINISTRADOR}, \texttt{PROFESOR}, \texttt{TECNICO}, and \texttt{AUDITOR} groups, paired with short-lived OAuth~2.0 / OIDC JWTs validated on the server.
 
 \subsection{IoT Simulation}
 \label{sec:impl-iot}
@@ -665,6 +665,26 @@ Following the Azure Cloud Adoption Framework for identity and access management 
     \bottomrule
   \end{tabularx}
 \end{table}
+
+\noindent\textbf{Internal security audit findings and remediations:} During pre-delivery code review and negative testing, the team identified and remediated five concrete vulnerabilities and policy anomalies (Table~\ref{tab:audit-findings}), each locked down with automated regression tests in \texttt{api/src/tests/security.test.ts}.
+
+\begin{table*}[t]
+  \centering
+  \caption{Security anomalies and vulnerabilities discovered during internal audit and their verified remediations.}
+  \label{tab:audit-findings}
+  \scriptsize
+  \begin{tabularx}{\linewidth}{@{}l l l X X@{}}
+    \toprule
+    \textbf{ID} & \textbf{Finding} & \textbf{Severity} & \textbf{Root cause / Risk} & \textbf{Remediation \& Verification} \\
+    \midrule
+    H01 & Easy Auth header spoofing (\texttt{A03}) & Critical & \texttt{pep.ts} trusted \texttt{x-ms-client-principal} even when Azure Easy Auth was disabled, allowing forged admin impersonation. & Gated header parsing strictly on \texttt{WEBSITE\_AUTH\_ENABLED=True}; forged headers now return \texttt{HTTP 401} (Vitest verified). \\
+    H02 & ACL \texttt{ANY} bypass \& VLAN-hopping risk & High & \texttt{aclEngine.ts} allowed request \texttt{ANY} to match port-restricted \texttt{PERMITIR} rules; live technician edits on \texttt{RES-PC-LAB01} lacked a scoped VLAN~50$\rightarrow$30 rule. & Hardened fail-closed port/protocol matching and added scoped \texttt{ACL-08} (VLAN~50$\rightarrow$30 TCP~443/5985 only; VLAN~10/20 and SSH/RDP/UDP blocked). \\
+    H03 & \texttt{ABAC-02} gap for Professor role & Medium & \texttt{ABAC-02} checked resource classification only for \texttt{ESTUDIANTE}, omitting \texttt{CRITICO}/\texttt{RESTRINGIDO} checks for \texttt{PROFESOR}. & Extended \texttt{ABAC-02-CLASS} enforcement to \texttt{PROFESOR} in \texttt{pdpEngine.ts} without affecting \texttt{ReBAC-01} (\texttt{P12}). \\
+    H04 & RBAC prototype lookup in Layer~3 & Medium & Direct index access \texttt{rbacMatrix[op]} could resolve \texttt{Object.prototype} keys on arbitrary \texttt{/api/evaluate} inputs. & Enforced \texttt{Object.hasOwn()} on both operation and role keys; unknown/prototype operations hit \texttt{RBAC-DENY}. \\
+    H05 & Admin self-lockout via \texttt{PATCH} & Low-Med & \texttt{PATCH /api/users/:id} allowed the active administrator to disable or demote their own account. & Added server-side \texttt{HTTP 400} self-lockout guard in \texttt{router.ts} and mirrored controls in \texttt{UsersPage.tsx}. \\
+    \bottomrule
+  \end{tabularx}
+\end{table*}
 
 \noindent\textbf{Observed limitations in \textit{Azure for Students}:} Consistent with Practice~10, the institutional BUAP Entra ID tenant returns \texttt{HTTP 401} for student-managed app registrations and blocks custom Conditional Access / MFA policies; additionally, the system policy \texttt{sys.regionrestriction} blocks \texttt{Microsoft.Web/staticSites} in all five Static Web Apps regions, and regional quotas restrict managed database services. Pivoting to Azure App Service Linux Basic (\texttt{B1})—under the \textit{Azure for Students} allowance without switching to pay-as-you-go—with a unified Node.js~22 server (\texttt{api/src/server.ts}) and an in-memory seeded store eliminates the 60\,min/day CPU cap of \texttt{F1} and ensures stable availability and real server-side PEP/PDP enforcement, while retaining the academic trade-offs of no deployment slots and ephemeral state on app restarts (documented for replacement by Azure PostgreSQL or Cosmos DB in production).
 

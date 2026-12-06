@@ -432,7 +432,7 @@ El motor PDP (\texttt{api/src/engine/pdpEngine.ts}) recibe \texttt{\{identidadId
 \label{sec:impl-auth}
 
 La plataforma implementa una arquitectura híbrida que separa la \emph{autenticación} (verificación de credenciales y segundo factor) de la \emph{autorización} (evaluación PDP en cada petición):
-(1)~Cuando Easy Auth / Microsoft Entra ID está habilitado en Azure App Service, el PEP lee la cabecera \texttt{x-ms-client-principal} inyectada por la plataforma (\texttt{/.auth/login/aad}).
+(1)~Cuando Easy Auth / Microsoft Entra ID está realmente habilitado en Azure App Service (\texttt{WEBSITE\_AUTH\_ENABLED=True}), el PEP lee la cabecera \texttt{x-ms-client-principal} inyectada por la plataforma (\texttt{/.auth/login/aad}); en caso contrario, cualquier cabecera enviada por el cliente se ignora para prevenir suplantación de identidad (\texttt{A03}).
 (2)~Dado que el tenant institucional BUAP de Entra ID devuelve \texttt{HTTP 401} ante registros de aplicación creados por estudiantes y la configuración de MFA exige privilegios administrativos de tenant o licencias P1/P2 de pago, el sistema incorpora también un flujo firmado en servidor con \texttt{HMAC-SHA256} (\texttt{/api/auth/login}) y reto MFA TOTP simulado (\texttt{482910}) para todos los perfiles privilegiados. Si un usuario omite o falla el código MFA, el servidor responde \texttt{HTTP 401} (\texttt{AUTH-MFA-FAILED}), niega el token y registra el intento. La Fig.~\ref{fig:auth-flow} resume el flujo completo.
 
 \begin{figure}[H]
@@ -460,7 +460,7 @@ La plataforma implementa una arquitectura híbrida que separa la \emph{autentica
   \label{fig:auth-flow}
 \end{figure}
 
-\noindent\textbf{Propuesta técnica de MFA para producción:} En un tenant institucional con Entra ID P1, habilitar políticas de \emph{Conditional Access} que exijan Microsoft Authenticator o llaves FIDO2 para los grupos \texttt{ADMINISTRADOR}, \texttt{PROFESOR}, \texttt{TECNICO} y \texttt{AUDITOR}, junto con tokens JWT OAuth~2.0 / OIDC de corta duración validados en servidor.
+\noindent\textbf{Factores adicionales y propuesta técnica de MFA para producción:} Un esquema MFA robusto combina al menos dos categorías independientes: \emph{conocimiento} (contraseña o PIN), \emph{posesión} (aplicaciones TOTP, Microsoft Authenticator con coincidencia numérica, llaves FIDO2/Passkey o tokens físicos OATH) e \emph{inherencia} (biometría mediante Windows Hello for Business o passkeys de dispositivo). En un tenant institucional con Entra ID P1, las políticas de \emph{Conditional Access} deben exigir MFA resistente a phishing (FIDO2 o Authenticator) para los grupos \texttt{ADMINISTRADOR}, \texttt{PROFESOR}, \texttt{TECNICO} y \texttt{AUDITOR}, junto con tokens JWT OAuth~2.0 / OIDC de corta duración validados en servidor.
 
 \subsection{Simulación IoT}
 \label{sec:impl-iot}
@@ -600,6 +600,26 @@ Siguiendo el Azure Cloud Adoption Framework para gestión de identidades y acces
     \bottomrule
   \end{tabularx}
 \end{table}
+
+\noindent\textbf{Hallazgos de auditoría interna y remediaciones:} Durante la revisión de código y pruebas negativas previas a la entrega, el equipo identificó y corrigió cinco vulnerabilidades y anomalías concretas (Tabla~\ref{tab:audit-findings}), respaldadas por pruebas de regresión automatizadas en \texttt{api/src/tests/security.test.ts}.
+
+\begin{table*}[t]
+  \centering
+  \caption{Anomalías y vulnerabilidades detectadas en auditoría interna y sus remediaciones verificadas.}
+  \label{tab:audit-findings}
+  \scriptsize
+  \begin{tabularx}{\linewidth}{@{}l l l X X@{}}
+    \toprule
+    \textbf{ID} & \textbf{Hallazgo} & \textbf{Severidad} & \textbf{Causa raíz / Riesgo} & \textbf{Remediación y verificación} \\
+    \midrule
+    H01 & Suplantación por cabecera Easy Auth (\texttt{A03}) & Crítica & \texttt{pep.ts} confiaba en \texttt{x-ms-client-principal} incluso con Easy Auth deshabilitado, permitiendo suplantar al administrador sin contraseña ni MFA. & Confianza restringida a \texttt{WEBSITE\_AUTH\_ENABLED=True}; cabeceras falsificadas devuelven \texttt{HTTP 401} (verificado en Vitest). \\
+    H02 & Evasión ACL con \texttt{ANY} y riesgo de salto de VLAN & Alta & \texttt{aclEngine.ts} permitía que \texttt{ANY} pasara reglas \texttt{PERMITIR} acotadas por puerto; el técnico carecía de canal acotado VLAN~50$\rightarrow$30 en vivo. & Coincidencia \emph{fail-closed} por puerto/protocolo y regla acotada \texttt{ACL-08} (VLAN~50$\rightarrow$30 solo TCP~443/5985; VLAN~10/20 y SSH/RDP/UDP bloqueados). \\
+    H03 & Brecha de \texttt{ABAC-02} para rol Profesor & Media & \texttt{ABAC-02} validaba clasificación solo para \texttt{ESTUDIANTE}, omitiendo bloqueo \texttt{CRITICO}/\texttt{RESTRINGIDO} para \texttt{PROFESOR}. & Se extendió \texttt{ABAC-02-CLASS} a \texttt{PROFESOR} en \texttt{pdpEngine.ts} preservando \texttt{ReBAC-01} (\texttt{P12}). \\
+    H04 & Búsqueda en prototipo RBAC (Capa~3) & Media & El acceso directo \texttt{rbacMatrix[op]} podía resolver claves de \texttt{Object.prototype} ante entradas arbitrarias en \texttt{/api/evaluate}. & Se aplicó \texttt{Object.hasOwn()} sobre operación y rol; operaciones desconocidas o de prototipo responden \texttt{RBAC-DENY}. \\
+    H05 & Auto-bloqueo del administrador vía \texttt{PATCH} & Baja-Med & \texttt{PATCH /api/users/:id} permitía al administrador activo deshabilitarse o degradar su propio rol. & Se añadió candado \texttt{HTTP 400} en servidor (\texttt{router.ts}) y su reflejo visual en \texttt{UsersPage.tsx}. \\
+    \bottomrule
+  \end{tabularx}
+\end{table*}
 
 \noindent\textbf{Limitaciones observadas en \textit{Azure for Students}:} De forma consistente con la Práctica~10, el tenant institucional de Entra ID (BUAP) responde \texttt{HTTP 401} ante registros de aplicación creados por estudiantes y restringe políticas personalizadas de Conditional Access / MFA; asimismo, \texttt{sys.regionrestriction} bloquea \texttt{Microsoft.Web/staticSites} en sus cinco regiones soportadas y las cuotas estudiantiles restringen bases de datos administradas. El cambio a Azure App Service Linux Básico (\texttt{B1})---dentro del beneficio de \textit{Azure for Students} sin pasar a pago por uso---con un servidor unificado Node.js~22 (\texttt{api/src/server.ts}) y almacén en memoria elimina la cuota de 60\,min/día de CPU de \texttt{F1} y asegura disponibilidad estable con control real PEP/PDP en servidor, manteniendo como compromisos académicos la ausencia de ranuras de despliegue y el reinicio de estado al reiniciar el proceso (documentado para migrar a Azure PostgreSQL o Cosmos DB en producción).
 
