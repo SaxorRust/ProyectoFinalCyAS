@@ -225,6 +225,10 @@ describe('Suite de pruebas de seguridad CyAS (P01–P15 + PEP + IoT + Auditoría
       expect(homeRes.headers.get('strict-transport-security')).toContain('max-age=31536000');
       expect(homeRes.headers.get('permissions-policy')).toContain('camera=()');
       expect(homeRes.headers.get('content-security-policy')).toContain("default-src 'self'");
+      expect(homeRes.headers.get('x-permitted-cross-domain-policies')).toBe('none');
+      expect(homeRes.headers.get('cross-origin-opener-policy')).toBe('same-origin');
+      expect(homeRes.headers.get('cross-origin-resource-policy')).toBe('same-origin');
+      expect(homeRes.headers.get('x-dns-prefetch-control')).toBe('off');
 
       const healthRes = await fetch(`${baseUrl}/api/health`);
       expect(healthRes.status).toBe(200);

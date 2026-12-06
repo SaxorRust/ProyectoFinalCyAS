@@ -27,10 +27,10 @@ Antes de ejecutar nuevas tareas, se auditó el estado real del repositorio, los 
 | **M2** | Identidades, motor PDP/PEP, políticas RBAC/ABAC/ReBAC y Auth/MFA (Partes 3–6, `RF01–RF06`) | 6 / 6 | 100% | ✅ Completo | — |
 | **M3** | Simulación IoT, red VLAN/ACL, auditoría inmutable y pruebas `P01–P15` (Partes 7–10, `RF07–RF12`) | 5 / 5 | 100% | ✅ Completo | — |
 | **M4** | Despliegue, endurecimiento TLS 1.3 y CI/CD en Azure Free `F1` (Parte 11) | 5 / 6 | 83% | 🟡 Casi listo | Re-verificar `P01–P15` y vistas nuevas en navegador tras merge a `main` |
-| **M5** | Documentación técnica de la app, uso, API, operación Azure y guion demo | 4 / 4 | 100% | ✅ Completo | — |
-| **M6** | Reporte técnico PDF (`main.tex`), 19 evidencias (`figuras/`) y 5 conclusiones (Sec. 10–12) | 2 / 9 | 22% | ⏳ Pendiente equipo | Capturar pantallas en `figuras/`, redactar 4 conclusiones faltantes y compilar PDF |
+| **M5** | Documentación técnica de la app, uso, API, buenas prácticas nube y scripts | 5 / 5 | 100% | ✅ Completo | — |
+| **M6** | Reporte técnico PDF (`main.tex`), 19 evidencias (`figuras/`) y 5 conclusiones (Sec. 10–12) | 6 / 9 | 67% | 🟡 Faltan capturas | Capturar pantallas en `figuras/` y compilar PDF final |
 | **M7** | Gobernanza IAM, costos `$0`, demostración final (10 puntos) y limpieza (Partes 12–13, Sec. 11.2) | 0 / 4 | 0% | ⏳ Pendiente equipo | Auditar IAM/Costos en Portal/CLI, presentar demo y limpiar tras evaluación |
-| **TOTAL** | **Proyecto integral completo** | **29 / 35** | **83%** | 🟡 **En recta final** | Completar M4 (1), M6 (7) y M7 (4) |
+| **TOTAL** | **Proyecto integral completo** | **34 / 40** | **85%** | 🟡 **En recta final** | Completar M4 (1), M6 (3) y M7 (4) |
 
 ---
 
@@ -63,18 +63,19 @@ Antes de ejecutar nuevas tareas, se auditó el estado real del repositorio, los 
 ### Milestone 4 — Despliegue y Endurecimiento en Microsoft Azure (5 / 6)
 - [x] Resource Group `rg-cyas-buap` creado en `eastus` cumpliendo la política del sistema `sys.regionrestriction` (hallazgo documentado en `README.md` y `main.tex` §6).
 - [x] App Service Plan `asp-cyas-free` (Linux Free `F1`, `$0/mes`) y Web App `app-cyas-plataforma-buap26` (`NODE:22-lts`) creados.
-- [x] Endurecimiento aplicado: `httpsOnly=true`, `minTlsVersion=1.3`, `scmMinTlsVersion=1.3`, `ftpsState=Disabled`, cabeceras CSP/HSTS/`X-Frame-Options: DENY`/`nosniff`/`Cache-Control`, y secretos `SESSION_SIGNING_SECRET`, `PASSWORD_HASH_SALT`, `STRICT_SECRETS=true` en App Settings.
+- [x] Endurecimiento aplicado: `httpsOnly=true`, `minTlsVersion=1.3`, `scmMinTlsVersion=1.3`, `ftpsState=Disabled`, cabeceras CSP/HSTS/`X-Frame-Options: DENY`/`nosniff`/`COOP`/`CORP`/`Cache-Control`, y secretos `SESSION_SIGNING_SECRET`, `PASSWORD_HASH_SALT`, `STRICT_SECRETS=true` en App Settings.
 - [x] Pipeline CI/CD y DevSecOps en GitHub Actions (`.github/workflows/azure-app-service.yml`) con compilación, `vitest`, ESLint SAST, Trivy, `npm audit`, Gitleaks y despliegue por `AZURE_WEBAPP_PUBLISH_PROFILE`.
-- [x] Verificación técnica en vivo de `https://app-cyas-plataforma-buap26.azurewebsites.net`, `/api/health`, redirección `301` y rechazo de TLS 1.2.
-- [ ] Verificar manualmente en navegador externo las 8 vistas y las pruebas `P01–P15` sobre la versión desplegada una vez hecho merge a `main`.
+- [x] Verificación técnica en vivo de `https://app-cyas-plataforma-buap26.azurewebsites.net`, `/api/health`, redirección `301`, bloqueo de endpoints sin sesión (`401`/`403`) y rechazo de TLS 1.2 tanto en app como en `.scm`.
+- [ ] Verificar manualmente en navegador externo las 8 vistas y las pruebas `P01–P15` sobre la versión desplegada.
 
-### Milestone 5 — Documentación del Proyecto (4 / 4)
+### Milestone 5 — Documentación del Proyecto y Scripts Reproducibles (5 / 5)
 - [x] `README.md` con visión general, stack, instalación, ejecución local, cuentas ficticias, pruebas y comandos de aprovisionamiento.
 - [x] [`docs/DOCUMENTACION_APLICACION.md`](./DOCUMENTACION_APLICACION.md) con manual funcional por vista, arquitectura, referencia de API REST (`/api/*`), matriz de amenazas y guion de demostración.
 - [x] [`docs/CHECKLIST_MILESTONES.md`](./CHECKLIST_MILESTONES.md) con seguimiento detallado por milestones, partes, requisitos, evidencias y entregables.
-- [x] [`docs/GUIA_AZURE_DESPLIEGUE_Y_CONFIGURACION.md`](./GUIA_AZURE_DESPLIEGUE_Y_CONFIGURACION.md) con estado ya desplegado en Azure, comandos de auditoría IAM/costos, mapa de capturas y limpieza segura.
+- [x] [`docs/GUIA_AZURE_DESPLIEGUE_Y_CONFIGURACION.md`](./GUIA_AZURE_DESPLIEGUE_Y_CONFIGURACION.md) y [`docs/BUENAS_PRACTICAS_NUBE_AZURE.md`](./BUENAS_PRACTICAS_NUBE_AZURE.md) con estado en Azure, convenciones CAF, selección de regiones, etiquetado, control de costos `$0`, endurecimiento y limpieza segura.
+- [x] Scripts multiplataforma Bash y PowerShell en `scripts/` (`azure-provision-and-deploy.sh`, `azure-provision-and-deploy.ps1`, `local-deploy.sh`, `local-deploy.ps1`) para aprovisionamiento/endurecimiento en el tenant del cliente y despliegue local.
 
-### Milestone 6 — Reporte Técnico PDF, Evidencias y Conclusiones (2 / 9)
+### Milestone 6 — Reporte Técnico PDF, Evidencias y Conclusiones (6 / 9)
 - [x] Estructura completa en [`main.tex`](../main.tex) con los 21 apartados del enunciado, diagrama `figuras/arquitectura.jpg`, TikZ, tablas y `references.bib`.
 - [ ] Capturas del módulo de identidades (registro, asignación de roles, activar/desactivar, consulta de permisos, intento `P14`) e inserción en `main.tex` §4.1 (`\evidenciaPendiente`, línea 433).
 - [ ] Capturas del motor PDP (`RequestsPage`: decisiones `PERMITIDO` y `DENEGADO` con traza por capas) e inserción en `main.tex` §4.2 (`\evidenciaPendiente`, línea 440).
@@ -82,8 +83,8 @@ Antes de ejecutar nuevas tareas, se auditó el estado real del repositorio, los 
 - [ ] Capturas del módulo de auditoría (`AuditPage`: filtros, exportación y prueba `P06` bloqueada `403`) e inserción en `main.tex` §4.6 (`\evidenciaPendiente`, línea 531).
 - [ ] Capturas de Azure (salida `sys.regionrestriction`, recurso App Service `F1`, URL pública en navegador externo, IAM, costos `$0` y confirmación de limpieza) e inserción en `main.tex` §6 (`\evidenciaPendiente`, línea 585).
 - [x] Conclusión individual redactada: **Jezreel Pérez Romero** (`main.tex` §8).
-- [ ] Conclusiones individuales pendientes (4 integrantes en `main.tex` §8): **Ubaldo Edgar González Flores**, **Jesús Anthony Sánchez Morales**, **Samuel Pérez Rodríguez** y **Froylan Wenceslao Pérez García**.
-- [ ] Compilar PDF final (`pdflatex` + `bibtex`) verificando que no quede ningún marcador `\pendiente` ni `\evidenciaPendiente`.
+- [x] Conclusiones individuales redactadas en `main.tex` §8 para **Ubaldo Edgar González Flores**, **Jesús Anthony Sánchez Morales**, **Samuel Pérez Rodríguez** y **Froylan Wenceslao Pérez García** (respondiendo las 7 preguntas de la Sec. 12).
+- [ ] Compilar PDF final (`pdflatex` + `bibtex`) tras insertar las capturas pendientes, verificando que no quede ningún marcador `\evidenciaPendiente`.
 
 ### Milestone 7 — Gobernanza IAM, Costos, Demo Final y Limpieza (0 / 4)
 - [ ] Consultar IAM de la suscripción y de `rg-cyas-buap`, documentar la tabla de roles por integrante bajo mínimo privilegio y tomar capturas (Parte 12).
@@ -180,10 +181,10 @@ Antes de ejecutar nuevas tareas, se auditó el estado real del repositorio, los 
 ### 4.6 Conclusiones individuales (Sec. 12 — 7 preguntas por integrante)
 
 - [x] **Jezreel Pérez Romero** (`main.tex` §8)
-- [ ] **Ubaldo Edgar González Flores** (`\pendiente` en `main.tex` §8)
-- [ ] **Jesús Anthony Sánchez Morales** (`\pendiente` en `main.tex` §8)
-- [ ] **Samuel Pérez Rodríguez** (`\pendiente` en `main.tex` §8)
-- [ ] **Froylan Wenceslao Pérez García** (`\pendiente` en `main.tex` §8)
+- [x] **Ubaldo Edgar González Flores** (`main.tex` §8)
+- [x] **Jesús Anthony Sánchez Morales** (`main.tex` §8)
+- [x] **Samuel Pérez Rodríguez** (`main.tex` §8)
+- [x] **Froylan Wenceslao Pérez García** (`main.tex` §8)
 
 ### 4.7 Demostración en vivo del proyecto (Sec. 11.2 — 10 puntos)
 
