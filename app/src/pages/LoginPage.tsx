@@ -188,7 +188,7 @@ export const LoginPage: React.FC = () => {
                 className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-700 bg-slate-800/70 px-4 py-2 text-xs font-medium text-slate-200 transition hover:bg-slate-800"
               >
                 <Cloud className="h-4 w-4 text-sky-400" />
-                Iniciar con Microsoft Entra ID (Azure Static Web Apps)
+                Iniciar con Microsoft Entra ID (Azure App Service / Easy Auth)
               </a>
               <p className="mt-2 text-[11px] text-slate-400">
                 Nota (Parte 6): En suscripciones <em>Azure for Students</em> con tenant institucional restringido (HTTP 401 en Entra ID), las pruebas multi-rol y MFA se demuestran mediante el proveedor firmado local sin credenciales reales.

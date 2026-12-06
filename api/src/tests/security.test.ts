@@ -1,7 +1,13 @@
+import fs from 'node:fs';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { runSecurityTestSuite } from '../engine/securityTests';
 import { evaluateIotOperation } from '../engine/pdpEngine';
 import { handleApiRequest } from '../router';
+import { createAppServer } from '../server';
 import { getStore, resetStore } from '../store/memoryStore';
 import { DEMO_MFA_CODE } from '../store/seedData';
 
@@ -193,5 +199,60 @@ describe('Suite de pruebas de seguridad CyAS (P01–P15 + PEP + IoT + Auditoría
       body: { origenVlan: 'invalid', destinoVlan: 10, puerto: '443', protocolo: 'TCP' },
     });
     expect(badVlan.status).toBe(400);
+  });
+
+  it('Servidor unificado HTTP (App Service Free F1): sirve SPA + /api con cabeceras de seguridad, bloquea traversal y cuerpos > 1 MB', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cyas-server-'));
+    const indexPath = path.join(tmpDir, 'index.html');
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Directorio temporal controlado por os.mkdtempSync en pruebas
+    fs.writeFileSync(indexPath, '<!doctype html><html><body>CyAS SPA</body></html>', 'utf8');
+
+    const server = createAppServer({ staticDir: tmpDir });
+    await new Promise<void>((resolve) => {
+      server.listen(0, '127.0.0.1', () => resolve());
+    });
+
+    try {
+      const addr = server.address() as AddressInfo;
+      const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+      const homeRes = await fetch(`${baseUrl}/`);
+      expect(homeRes.status).toBe(200);
+      expect(await homeRes.text()).toContain('CyAS SPA');
+      expect(homeRes.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(homeRes.headers.get('x-frame-options')).toBe('DENY');
+      expect(homeRes.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin');
+      expect(homeRes.headers.get('strict-transport-security')).toContain('max-age=31536000');
+      expect(homeRes.headers.get('permissions-policy')).toContain('camera=()');
+      expect(homeRes.headers.get('content-security-policy')).toContain("default-src 'self'");
+
+      const healthRes = await fetch(`${baseUrl}/api/health`);
+      expect(healthRes.status).toBe(200);
+      expect(healthRes.headers.get('cache-control')).toBe('no-store');
+      expect(healthRes.headers.get('x-content-type-options')).toBe('nosniff');
+      const healthBody = (await healthRes.json()) as { ok?: boolean };
+      expect(healthBody.ok).toBe(true);
+
+      const traversalBody = await new Promise<string>((resolve, reject) => {
+        const req = http.get(`${baseUrl}/../../etc/passwd`, (res) => {
+          const chunks: Buffer[] = [];
+          res.on('data', (chunk: Buffer) => chunks.push(chunk));
+          res.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+        });
+        req.on('error', reject);
+      });
+      expect(traversalBody).not.toContain('root:');
+
+      const oversized = JSON.stringify({ correo: 'a@demo.buap.edu', pad: 'x'.repeat(1024 * 1024 + 64) });
+      const bigRes = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: oversized,
+      });
+      expect(bigRes.status).toBe(413);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });

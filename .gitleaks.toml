@@ -15,6 +15,12 @@ description = "Azure Storage or Service Bus connection string containing Account
 regex = '''(?i)(AccountKey|SharedAccessKey)\s*=\s*[A-Za-z0-9+/=]{20,}'''
 tags = ["azure", "secret", "connection-string"]
 
+[[rules]]
+id = "azure-webapp-publish-profile"
+description = "Azure App Service Publish Profile XML password hardcoded in repository"
+regex = '''(?i)publishProfile[^>]*userPWD\s*=\s*['"][^'"]{12,}['"]'''
+tags = ["azure", "secret", "deployment"]
+
 [[allowlists]]
 description = "Documented fictitious academic test fixtures and removed legacy dev fallbacks from earlier git history"
 regexes = [
