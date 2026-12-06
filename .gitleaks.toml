@@ -40,3 +40,7 @@ regexes = [
   '''buap-fcc-cyas-demo-salt-2026''',
   '''LabDemo#2026''',
 ]
+
+[[allowlists]]
+description = "Historical dummy test hex literal in commit 6af8b68 replaced by crypto.randomBytes in subsequent commit"
+commits = ["6af8b68eae0368b95b7a0ffd244ceb066237a219"]

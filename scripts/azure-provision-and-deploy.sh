@@ -194,8 +194,8 @@ audit_azure_resources() {
   az webapp config show --name "$APP_NAME" --resource-group "$RESOURCE_GROUP" --query "{Runtime:linuxFxVersion, MinTLS:minTlsVersion, ScmMinTLS:scmMinTlsVersion, FTPS:ftpsState, HTTP2:http20Enabled, RemoteDebug:remoteDebuggingEnabled, AlwaysOn:alwaysOn}" -o table
   log_info "Nombres de App Settings configurados (sin exponer valores):"
   az webapp config appsettings list --name "$APP_NAME" --resource-group "$RESOURCE_GROUP" --query "[].name" -o table
-  log_info "Asignaciones IAM sobre ${RESOURCE_GROUP} (verificar principio de minimo privilegio):"
-  az role assignment list --resource-group "$RESOURCE_GROUP" --query "[].{Principal:principalName, Tipo:principalType, Rol:roleDefinitionName}" -o table
+  log_info "Asignaciones IAM sobre ${RESOURCE_GROUP} (verificar principio de minimo privilegio, incluyendo heredados):"
+  az role assignment list --resource-group "$RESOURCE_GROUP" --include-inherited --query "[].{Principal:principalName, Tipo:principalType, Rol:roleDefinitionName, Scope:scope}" -o table
 }
 
 validate_caf_names

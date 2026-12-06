@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -413,7 +414,7 @@ describe('Gestión de secretos (.env, .gitignore y validación estricta)', () =>
       process.env.SESSION_SIGNING_SECRET = 'corta';
       expect(() => resolveRuntimeSecret('SESSION_SIGNING_SECRET', 32)).toThrow();
 
-      const validSecret = 'a1b2c3d4e5f60718293a4b5c6d7e8f90';
+      const validSecret = randomBytes(16).toString('hex');
       process.env.SESSION_SIGNING_SECRET = validSecret;
       expect(resolveRuntimeSecret('SESSION_SIGNING_SECRET', 32)).toBe(validSecret);
 

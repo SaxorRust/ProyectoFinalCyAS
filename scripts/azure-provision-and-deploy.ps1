@@ -152,8 +152,8 @@ function Show-AzureAudit {
     Invoke-Az @('webapp', 'config', 'show', '--name', $AppName, '--resource-group', $ResourceGroup, '--query', '{Runtime:linuxFxVersion,MinTLS:minTlsVersion,ScmMinTLS:scmMinTlsVersion,FTPS:ftpsState,HTTP2:http20Enabled,RemoteDebug:remoteDebuggingEnabled,AlwaysOn:alwaysOn}', '-o', 'table')
     Write-Info "Nombres de App Settings configurados (sin exponer valores):"
     Invoke-Az @('webapp', 'config', 'appsettings', 'list', '--name', $AppName, '--resource-group', $ResourceGroup, '--query', '[].name', '-o', 'table')
-    Write-Info "Asignaciones IAM sobre $ResourceGroup (principio de minimo privilegio):"
-    Invoke-Az @('role', 'assignment', 'list', '--resource-group', $ResourceGroup, '--query', '[].{Principal:principalName,Tipo:principalType,Rol:roleDefinitionName}', '-o', 'table')
+    Write-Info "Asignaciones IAM sobre $ResourceGroup (principio de minimo privilegio, incluyendo heredados):"
+    Invoke-Az @('role', 'assignment', 'list', '--resource-group', $ResourceGroup, '--include-inherited', '--query', '[].{Principal:principalName,Tipo:principalType,Rol:roleDefinitionName,Scope:scope}', '-o', 'table')
 }
 
 if ($AuditOnly) {
