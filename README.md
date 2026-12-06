@@ -23,7 +23,7 @@ Plataforma integral de control de acceso para un laboratorio universitario que c
 
 ## Requisitos previos
 
-- **Node.js 20+** (probado en Node.js 22) y **npm 10+**.
+- **Node.js 22+** (`>=22.12.0`) y **npm 10+**.
 
 ---
 
@@ -94,4 +94,38 @@ Las 15 pruebas obligatorias (`P01–P15`), las 5 pruebas de IoT, la inmutabilida
    - **Api location:** `/api`
    - **Output location:** `dist`
 3. Configurar el secreto `AZURE_STATIC_WEB_APPS_API_TOKEN` en GitHub Actions (generado automáticamente por Azure al vincular el repositorio).
-4. Opcionalmente definir `SESSION_SIGNING_SECRET` y `PASSWORD_HASH_SALT` en las variables de entorno (*Environment variables*) del recurso en Azure Portal.
+4. Opcionalmente definir `SESSION_SIGNING_SECRET`, `PASSWORD_HASH_SALT` y `STRICT_SECRETS=true` en las variables de entorno (*Environment variables*) del recurso en Azure Portal (ver [`api/.env.example`](api/.env.example) para desarrollo local).
+
+---
+
+## Pipeline CI/CD y controles DevSecOps (GitHub Actions)
+
+El flujo [`.github/workflows/azure-static-web-apps.yml`](.github/workflows/azure-static-web-apps.yml) y [`.github/dependabot.yml`](.github/dependabot.yml) automatizan los controles de calidad, seguridad y entrega continua sobre Node.js 22:
+
+| Control | Herramienta / Verificación | Bloqueante |
+| :--- | :--- | :--- |
+| **Compilación y sintaxis** | Validación JSON/YAML/TOML, `tsc --noEmit`, `tsc`, `vite build` y suite `P01–P15` (`vitest`) | Sí |
+| **Calidad de código y buenas prácticas** | ESLint (`--max-warnings=0`), `typescript-eslint`, `eslint-plugin-react-hooks`, `.editorconfig` | Sí |
+| **Vulnerabilidades básicas (SAST y config)** | `eslint-plugin-security`, Trivy (`vuln,misconfig` `HIGH,CRITICAL`) y cabeceras en [`app/public/staticwebapp.config.json`](app/public/staticwebapp.config.json) | Sí |
+| **Dependencias obsoletas y vulnerables** | `npm audit --audit-level=moderate`, reporte `npm outdated` en resumen y Dependabot semanal | Sí (`audit`) |
+| **Inspección y manejo de secretos** | Gitleaks (`.gitleaks.toml`), bloqueo de `.env`/llaves en git y secretos dinámicos por variables de entorno | Sí |
+| **CI/CD a Azure Static Web Apps** | `Azure/static-web-apps-deploy` (`node:22`, previews por PR y limpieza al cerrar PR) cuando `AZURE_STATIC_WEB_APPS_API_TOKEN` está configurado | Sí (al existir secreto) |
+
+### Comandos locales de verificación
+
+```bash
+# Backend (/api)
+cd api
+npm run lint
+npm run typecheck
+npm run build
+npm test
+npm audit --audit-level=moderate
+
+# Frontend (/app)
+cd ../app
+npm run lint
+npm run typecheck
+npm run build
+npm audit --audit-level=moderate
+```

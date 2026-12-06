@@ -1,0 +1,24 @@
+title = "Gitleaks configuration for ProyectoFinalCyAS"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "azure-swa-deployment-token"
+description = "Azure Static Web Apps API deployment token hardcoded in repository"
+regex = '''(?i)AZURE_STATIC_WEB_APPS_API_TOKEN\s*[:=]\s*['"]?[a-f0-9]{40,}['"]?'''
+tags = ["azure", "secret", "deployment"]
+
+[[rules]]
+id = "azure-connection-string"
+description = "Azure Storage or Service Bus connection string containing AccountKey or SharedAccessKey"
+regex = '''(?i)(AccountKey|SharedAccessKey)\s*=\s*[A-Za-z0-9+/=]{20,}'''
+tags = ["azure", "secret", "connection-string"]
+
+[[allowlists]]
+description = "Documented fictitious academic test fixtures and removed legacy dev fallbacks from earlier git history"
+regexes = [
+  '''buap-fcc-cyas-demo-signing-key-2026-dev-only''',
+  '''buap-fcc-cyas-demo-salt-2026''',
+  '''LabDemo#2026''',
+]

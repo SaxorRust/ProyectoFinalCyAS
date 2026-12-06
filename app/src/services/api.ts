@@ -68,7 +68,9 @@ export function downloadCsv(filename: string, rows: Record<string, unknown>[]): 
   if (!rows.length) return;
   const headers = Object.keys(rows[0]);
   const escape = (val: unknown) => {
-    const str = String(val ?? '').replace(/"/g, '""');
+    const raw = String(val ?? '');
+    const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+    const str = safe.replace(/"/g, '""');
     return `"${str}"`;
   };
   const csv = [

@@ -159,4 +159,39 @@ describe('Suite de pruebas de seguridad CyAS (P01–P15 + PEP + IoT + Auditoría
     // 5. Operación no autorizada quedó registrada en auditoría
     expect(store.auditLog.some((e) => e.recurso === 'IOT-LOCK-01' && e.resultado === 'DENEGADO')).toBe(true);
   });
+
+  it('Endurecimiento de entradas y secretos: bloquea prototype pollution, entradas de red inválidas y firma sesiones sin secretos fijos', async () => {
+    const adminToken = await loginAs('admin.lab@demo.buap.edu', true);
+    expect(adminToken.split('.')).toHaveLength(2);
+
+    // Intento de prototype pollution en matriz RBAC -> 400
+    const protoAttempt = await handleApiRequest({
+      method: 'PATCH',
+      path: '/api/policies',
+      query: {},
+      headers: { authorization: `Bearer ${adminToken}` },
+      body: { type: 'RBAC', operacion: '__proto__', rol: 'ADMINISTRADOR', permiso: 'SI' },
+    });
+    expect(protoAttempt.status).toBe(400);
+
+    // Protocolo inválido en simulador de red -> 400
+    const badProto = await handleApiRequest({
+      method: 'POST',
+      path: '/api/network/simulate',
+      query: {},
+      headers: { authorization: `Bearer ${adminToken}` },
+      body: { origenVlan: 30, destinoVlan: 10, puerto: '443', protocolo: 'SSH' },
+    });
+    expect(badProto.status).toBe(400);
+
+    // VLAN no entera en simulador de red -> 400
+    const badVlan = await handleApiRequest({
+      method: 'POST',
+      path: '/api/network/simulate',
+      query: {},
+      headers: { authorization: `Bearer ${adminToken}` },
+      body: { origenVlan: 'invalid', destinoVlan: 10, puerto: '443', protocolo: 'TCP' },
+    });
+    expect(badVlan.status).toBe(400);
+  });
 });

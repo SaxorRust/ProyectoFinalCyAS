@@ -3,9 +3,27 @@ import { URL } from 'node:url';
 import { handleApiRequest } from './router';
 
 const PORT = Number(process.env.PORT) || 7071;
+const MAX_BODY_BYTES = 1024 * 1024;
+const ALLOWED_ORIGINS = new Set(
+  (process.env.CORS_ORIGIN
+    ? process.env.CORS_ORIGIN.split(',').map((o) => o.trim()).filter(Boolean)
+    : ['http://localhost:5173', 'http://127.0.0.1:5173'])
+);
+
+const SECURITY_HEADERS: Record<string, string> = {
+  'Content-Type': 'application/json; charset=utf-8',
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Cache-Control': 'no-store',
+};
 
 const server = http.createServer(async (req, res) => {
-  res.setHeader('Access-Control-Allow-Origin', '*');
+  const origin = req.headers.origin;
+  if (origin && ALLOWED_ORIGINS.has(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+  }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-MS-CLIENT-PRINCIPAL');
 
@@ -29,15 +47,27 @@ const server = http.createServer(async (req, res) => {
   let body: Record<string, unknown> | null = null;
   if (req.method && req.method !== 'GET' && req.method !== 'HEAD') {
     const chunks: Buffer[] = [];
+    let totalBytes = 0;
     for await (const chunk of req) {
-      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      totalBytes += buf.length;
+      if (totalBytes > MAX_BODY_BYTES) {
+        res.writeHead(413, SECURITY_HEADERS);
+        res.end(
+          JSON.stringify({
+            error: 'El cuerpo de la solicitud excede el límite permitido (1 MB).',
+          })
+        );
+        return;
+      }
+      chunks.push(buf);
     }
     const raw = Buffer.concat(chunks).toString('utf8');
     if (raw) {
       try {
         body = JSON.parse(raw) as Record<string, unknown>;
       } catch {
-        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.writeHead(400, SECURITY_HEADERS);
         res.end(JSON.stringify({ error: 'JSON malformado.' }));
         return;
       }
@@ -52,10 +82,7 @@ const server = http.createServer(async (req, res) => {
     body,
   });
 
-  res.writeHead(response.status, {
-    'Content-Type': 'application/json; charset=utf-8',
-    'X-Content-Type-Options': 'nosniff',
-  });
+  res.writeHead(response.status, SECURITY_HEADERS);
   res.end(JSON.stringify(response.body));
 });
 

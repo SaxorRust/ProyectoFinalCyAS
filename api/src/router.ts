@@ -33,6 +33,35 @@ export interface ApiResponse {
 }
 
 const VALID_ROLES: Role[] = ['ADMINISTRADOR', 'PROFESOR', 'TECNICO', 'ESTUDIANTE', 'AUDITOR'];
+const VALID_OPERATIONS: Operation[] = [
+  'CONSULTAR_USUARIOS',
+  'CREAR_USUARIOS',
+  'MODIFICAR_USUARIOS',
+  'ELIMINAR_USUARIOS',
+  'CONSULTAR_RECURSOS',
+  'MODIFICAR_RECURSOS',
+  'AUTORIZAR_SOLICITUDES',
+  'CONSULTAR_AUDITORIA',
+  'MODIFICAR_POLITICAS',
+  'ADMINISTRAR_DISPOSITIVOS',
+];
+const VALID_RESOURCE_TYPES = [
+  'SERVICIO_ACADEMICO',
+  'EQUIPO_COMPUTO',
+  'SERVIDOR',
+  'DISPOSITIVO_RED',
+  'APLICACION',
+] as const;
+const VALID_CLASSIFICATIONS = ['ACADEMICO', 'PUBLICO', 'RESTRINGIDO', 'CRITICO'] as const;
+const VALID_PROTOCOLS = ['TCP', 'UDP', 'ICMP', 'ANY'] as const;
+function isValidEmail(email: string): boolean {
+  const parts = email.split('@');
+  if (parts.length !== 2) return false;
+  const [local, domain] = parts;
+  if (!local || !domain || /\s/.test(email)) return false;
+  const dotIdx = domain.indexOf('.');
+  return dotIdx > 0 && dotIdx < domain.length - 1 && !domain.includes('..');
+}
 
 function json(status: number, body: unknown): ApiResponse {
   return { status, body };
@@ -274,7 +303,7 @@ export async function handleApiRequest(req: ApiRequest): Promise<ApiResponse> {
     const rol = sanitizeText(req.body?.rol, 30) as Role;
     const departamento = sanitizeText(req.body?.departamento, 60);
 
-    if (!nombre || !correo || !VALID_ROLES.includes(rol) || !departamento) {
+    if (!nombre || !isValidEmail(correo) || !VALID_ROLES.includes(rol) || !departamento) {
       return json(400, { error: 'Datos de usuario inválidos o incompletos.' });
     }
     if (store.users.some((u) => u.correo.toLowerCase() === correo)) {
@@ -424,21 +453,45 @@ export async function handleApiRequest(req: ApiRequest): Promise<ApiResponse> {
     }
     const nombre = sanitizeText(req.body?.nombre, 100);
     const departamento = sanitizeText(req.body?.departamento, 60);
-    const tipo = sanitizeText(req.body?.tipo, 30) as typeof store.resources[number]['tipo'];
-    const clasificacion = sanitizeText(req.body?.clasificacion, 30) as typeof store.resources[number]['clasificacion'];
-    const vlanId = Number(req.body?.vlanId) || 50;
+    const rawTipo = sanitizeText(req.body?.tipo, 30);
+    const rawClasificacion = sanitizeText(req.body?.clasificacion, 30);
+    const rawVlan = req.body?.vlanId;
+    const vlanId =
+      rawVlan === undefined || rawVlan === null || rawVlan === ''
+        ? 50
+        : Number(rawVlan);
     const descripcion = sanitizeText(req.body?.descripcion, 220);
 
     if (!nombre || !departamento) {
       return json(400, { error: 'Nombre y departamento son obligatorios.' });
     }
+    if (
+      rawTipo &&
+      !VALID_RESOURCE_TYPES.includes(rawTipo as (typeof VALID_RESOURCE_TYPES)[number])
+    ) {
+      return json(400, { error: 'Tipo de recurso inválido.' });
+    }
+    if (
+      rawClasificacion &&
+      !VALID_CLASSIFICATIONS.includes(
+        rawClasificacion as (typeof VALID_CLASSIFICATIONS)[number]
+      )
+    ) {
+      return json(400, { error: 'Clasificación de recurso inválida.' });
+    }
+    if (!Number.isInteger(vlanId) || vlanId <= 0) {
+      return json(400, { error: 'vlanId debe ser un entero positivo.' });
+    }
+
+    const tipo = (rawTipo || 'SERVICIO_ACADEMICO') as (typeof VALID_RESOURCE_TYPES)[number];
+    const clasificacion = (rawClasificacion || 'ACADEMICO') as (typeof VALID_CLASSIFICATIONS)[number];
 
     const created = {
       id: `RES-${Date.now().toString(36).toUpperCase()}`,
       nombre,
-      tipo: tipo || 'SERVICIO_ACADEMICO',
+      tipo,
       departamento,
-      clasificacion: clasificacion || 'ACADEMICO',
+      clasificacion,
       vlanId,
       grupoAcademicoId: sanitizeText(req.body?.grupoAcademicoId, 40) || undefined,
       tecnicoAsignadoId: sanitizeText(req.body?.tecnicoAsignadoId, 40) || undefined,
@@ -538,7 +591,12 @@ export async function handleApiRequest(req: ApiRequest): Promise<ApiResponse> {
       const operacion = sanitizeText(req.body?.operacion, 40) as Operation;
       const rol = sanitizeText(req.body?.rol, 30) as Role;
       const permiso = sanitizeText(req.body?.permiso, 20) as RbacCell['permiso'];
-      if (!store.rbacMatrix[operacion] || !store.rbacMatrix[operacion][rol]) {
+      if (
+        !VALID_OPERATIONS.includes(operacion) ||
+        !VALID_ROLES.includes(rol) ||
+        !Object.hasOwn(store.rbacMatrix, operacion) ||
+        !Object.hasOwn(store.rbacMatrix[operacion], rol)
+      ) {
         return json(400, { error: 'Celda RBAC inválida.' });
       }
       if (!['SI', 'NO', 'CONDICIONAL'].includes(permiso)) {
@@ -687,10 +745,28 @@ export async function handleApiRequest(req: ApiRequest): Promise<ApiResponse> {
     if (!auth.user || auth.user.estado !== 'ACTIVO') {
       return json(401, { error: 'Sesión autenticada requerida.' });
     }
-    const origenVlan = Number(req.body?.origenVlan);
-    const destinoVlan = Number(req.body?.destinoVlan);
+    const rawOrigen = req.body?.origenVlan;
+    const rawDestino = req.body?.destinoVlan;
+    const origenVlan =
+      typeof rawOrigen === 'number' || (typeof rawOrigen === 'string' && rawOrigen.trim() !== '')
+        ? Number(rawOrigen)
+        : Number.NaN;
+    const destinoVlan =
+      typeof rawDestino === 'number' || (typeof rawDestino === 'string' && rawDestino.trim() !== '')
+        ? Number(rawDestino)
+        : Number.NaN;
     const puerto = sanitizeText(req.body?.puerto, 20) || '443';
-    const protocolo = (sanitizeText(req.body?.protocolo, 10) || 'TCP') as 'TCP' | 'UDP' | 'ICMP' | 'ANY';
+    const rawProtocolo = sanitizeText(req.body?.protocolo, 10) || 'TCP';
+
+    if (!Number.isInteger(origenVlan) || !Number.isInteger(destinoVlan)) {
+      return json(400, { error: 'origenVlan y destinoVlan deben ser enteros.' });
+    }
+    if (!VALID_PROTOCOLS.includes(rawProtocolo as (typeof VALID_PROTOCOLS)[number])) {
+      return json(400, {
+        error: 'Protocolo inválido. Valores permitidos: TCP, UDP, ICMP, ANY.',
+      });
+    }
+    const protocolo = rawProtocolo as (typeof VALID_PROTOCOLS)[number];
 
     const result = evaluateAclCommunication({ origenVlan, destinoVlan, puerto, protocolo });
     appendAuditEvent({
