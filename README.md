@@ -88,13 +88,44 @@ Las 15 pruebas obligatorias (`P01–P15`), las 5 pruebas de IoT, la inmutabilida
 
 ## Despliegue en Microsoft Azure (Plan Free)
 
+### Opción recomendada (Azure CLI + GitHub CLI en entorno local)
+
+Crear el recurso sin `--source` evita que Azure genere un segundo workflow duplicado, reutilizando directamente [`.github/workflows/azure-static-web-apps.yml`](.github/workflows/azure-static-web-apps.yml):
+
+```bash
+RG="rg-cyas-buap"
+LOC="eastus2"          # Otras regiones válidas en Free: centralus, westus2, westeurope, eastasia
+APP="swa-cyas-plataforma"
+
+az group create --name "$RG" --location "$LOC"
+az staticwebapp create --name "$APP" --resource-group "$RG" --location "$LOC" --sku Free
+
+# Variables de entorno seguras en Azure (sin imprimir valores)
+az staticwebapp appsettings set \
+  --name "$APP" \
+  --resource-group "$RG" \
+  --setting-names \
+    SESSION_SIGNING_SECRET="$(openssl rand -hex 32)" \
+    PASSWORD_HASH_SALT="$(openssl rand -hex 16)" \
+    STRICT_SECRETS="true" \
+  --output none
+
+# Pasar el deployment token directo a GitHub Secrets y disparar despliegue
+az staticwebapp secrets list --name "$APP" --resource-group "$RG" --query "properties.apiKey" -o tsv \
+  | gh secret set AZURE_STATIC_WEB_APPS_API_TOKEN -R SaxorRust/ProyectoFinalCyAS
+
+gh workflow run azure-static-web-apps.yml -R SaxorRust/ProyectoFinalCyAS --ref main -f deploy=true
+```
+
+### Alternativa manual (Azure Portal)
+
 1. Crear un recurso **Azure Static Web Apps** seleccionando el plan **Free** en la suscripción estudiantil (*Azure for Students*).
 2. Conectar este repositorio de GitHub y rama `main` con los parámetros:
    - **App location:** `/app`
    - **Api location:** `/api`
    - **Output location:** `dist`
-3. Configurar el secreto `AZURE_STATIC_WEB_APPS_API_TOKEN` en GitHub Actions (generado automáticamente por Azure al vincular el repositorio).
-4. Opcionalmente definir `SESSION_SIGNING_SECRET`, `PASSWORD_HASH_SALT` y `STRICT_SECRETS=true` en las variables de entorno (*Environment variables*) del recurso en Azure Portal (ver [`api/.env.example`](api/.env.example) para desarrollo local).
+3. Verificar que el secreto `AZURE_STATIC_WEB_APPS_API_TOKEN` quedó registrado en GitHub Actions (**Settings → Secrets and variables → Actions**).
+4. Definir `SESSION_SIGNING_SECRET`, `PASSWORD_HASH_SALT` y `STRICT_SECRETS=true` en las variables de entorno (*Environment variables*) del recurso en Azure Portal (ver [`api/.env.example`](api/.env.example) para desarrollo local).
 
 ---
 
