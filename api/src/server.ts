@@ -4,6 +4,9 @@ import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { URL } from 'node:url';
 import { handleApiRequest } from './router';
+import { loadLocalEnv } from './utils/env';
+
+loadLocalEnv();
 
 const MAX_BODY_BYTES = 1024 * 1024;
 

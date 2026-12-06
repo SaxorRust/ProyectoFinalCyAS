@@ -1,0 +1,129 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# Pre-commit hook local — ProyectoFinalCyAS
+# Previene filtraciones accidentales de archivos .env, llaves, perfiles de
+# publicacion de Azure y secretos hardcodeados antes de hacer commit en main.
+# Activacion: ./scripts/setup-git-hooks.sh  (o .\scripts\setup-git-hooks.ps1)
+# ==============================================================================
+set -euo pipefail
+
+STAGED_FILES="$(git diff --cached --name-only --diff-filter=ACMR || true)"
+if [[ -z "$STAGED_FILES" ]]; then
+  exit 0
+fi
+
+# 1. Bloquear archivos sensibles que nunca deben rastrearse en Git
+BLOCKED_FILES=()
+while IFS= read -r file; do
+  [[ -z "$file" ]] && continue
+  lower="$(printf '%s' "$file" | tr '[:upper:]' '[:lower:]')"
+  base="$(basename "$lower")"
+
+  if [[ "$base" == ".env.example" ]]; then
+    continue
+  fi
+
+  case "$lower" in
+    .env|*/.env|.env.*|*/.env.*|*.env|\
+    local.settings.json|*/local.settings.json|local.settings.*.json|*/local.settings.*.json|\
+    *.pem|*.key|*.pfx|*.p12|*.cer|*.crt|*.p7b|*.jks|*.keystore|\
+    *.publishsettings|*publishprofile*.xml|*.secret|*.secrets|\
+    *credentials*.json|*service-account*.json|*cuenta*azure*|\
+    id_rsa*|*/id_rsa*|id_ed25519*|*/id_ed25519*)
+      BLOCKED_FILES+=("$file")
+      ;;
+  esac
+done <<< "$STAGED_FILES"
+
+if [[ ${#BLOCKED_FILES[@]} -gt 0 ]]; then
+  echo ""
+  echo "[BLOQUEADO POR SEGURIDAD] Se detectaron archivos de secretos o credenciales en stage:" >&2
+  for f in "${BLOCKED_FILES[@]}"; do
+    echo "  - $f" >&2
+  done
+  echo "" >&2
+  echo "Solucion:" >&2
+  echo "  1. Retira los archivos del stage: git reset HEAD -- <archivo>" >&2
+  echo "  2. Usa api/.env (ignorado por .gitignore) o GitHub/Azure Secrets." >&2
+  exit 1
+fi
+
+# 2. Inspeccionar lineas agregadas en busca de secretos hardcodeados
+if command -v node >/dev/null 2>&1; then
+  git diff --cached -U0 --no-color | node -e '
+    const fs = require("node:fs");
+    const diff = fs.readFileSync(0, "utf8");
+    const lines = diff.split(/\r?\n/);
+
+    let currentFile = "";
+    const skipFiles = new Set([
+      ".githooks/pre-commit",
+      ".gitleaks.toml",
+    ]);
+
+    const rules = [
+      {
+        name: "Llave privada PEM/SSH",
+        re: /-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY-----/,
+      },
+      {
+        name: "Token de GitHub",
+        re: /\b(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/,
+      },
+      {
+        name: "Clave AWS Access Key",
+        re: /\bAKIA[0-9A-Z]{16}\b/,
+      },
+      {
+        name: "Contrasena en Azure Publish Profile",
+        re: /publishProfile[^>]*userPWD\s*=\s*["\x27][^"\x27]{8,}["\x27]/i,
+      },
+      {
+        name: "Cadena de conexion Azure con AccountKey/SharedAccessKey",
+        re: /(?:AccountKey|SharedAccessKey)\s*=\s*[A-Za-z0-9+/=]{20,}/i,
+      },
+      {
+        name: "Secreto de entorno hardcodeado en codigo/config",
+        re: /(?:SESSION_SIGNING_SECRET|PASSWORD_HASH_SALT|AZURE_WEBAPP_PUBLISH_PROFILE|AZURE_STATIC_WEB_APPS_API_TOKEN)\s*[:=]\s*["\x27]?[A-Za-z0-9+/=_-]{12,}["\x27]?/,
+      },
+      {
+        name: "Variable publica VITE_* con posible secreto",
+        re: /\bVITE_[A-Z0-9_]*(?:SECRET|TOKEN|KEY|PASSWORD|CREDENTIAL)[A-Z0-9_]*\s*[:=]\s*["\x27]?[^"\x27\s#]{4,}/,
+      },
+    ];
+
+    const findings = [];
+    for (const line of lines) {
+      if (line.startsWith("+++ b/")) {
+        currentFile = line.slice(6).trim();
+        continue;
+      }
+      if (!line.startsWith("+") || line.startsWith("+++")) continue;
+      if (skipFiles.has(currentFile)) continue;
+
+      const added = line.slice(1);
+      if (/process\.env\.|\$\{\{\s*secrets\.|openssl rand|randomBytes/i.test(added)) {
+        continue;
+      }
+      for (const rule of rules) {
+        if (rule.re.test(added)) {
+          findings.push({ file: currentFile, rule: rule.name });
+        }
+      }
+    }
+
+    if (findings.length > 0) {
+      console.error("\n[BLOQUEADO POR SEGURIDAD] Posible secreto hardcodeado en cambios staged:");
+      for (const item of findings) {
+        console.error(`  - ${item.file}: ${item.rule}`);
+      }
+      console.error("\nMueve ese valor a api/.env (local) o a GitHub/Azure Secrets antes de hacer commit.");
+      process.exit(1);
+    }
+  '
+fi
+
+# 3. Ejecutar gitleaks local si esta instalado
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks protect --staged --config .gitleaks.toml --redact
+fi

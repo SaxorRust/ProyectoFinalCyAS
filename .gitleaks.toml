@@ -21,6 +21,18 @@ description = "Azure App Service Publish Profile XML password hardcoded in repos
 regex = '''(?i)publishProfile[^>]*userPWD\s*=\s*['"][^'"]{12,}['"]'''
 tags = ["azure", "secret", "deployment"]
 
+[[rules]]
+id = "cyas-runtime-secret-hardcoded"
+description = "Runtime session signing secret or password salt hardcoded instead of injected via env/App Settings"
+regex = '''(?i)(SESSION_SIGNING_SECRET|PASSWORD_HASH_SALT)\s*[:=]\s*(?:['"][A-Za-z0-9+/=_-]{16,}['"]|[a-f0-9]{24,})'''
+tags = ["cyas", "secret", "env"]
+
+[[rules]]
+id = "vite-public-env-secret"
+description = "Sensitive secret exposed in client-bundled VITE_* environment variable"
+regex = '''VITE_[A-Z0-9_]*(SECRET|TOKEN|KEY|PASSWORD|CREDENTIAL)[A-Z0-9_]*\s*[:=]\s*['"]?[^'"\s#]{8,}['"]?'''
+tags = ["vite", "frontend", "secret"]
+
 [[allowlists]]
 description = "Documented fictitious academic test fixtures and removed legacy dev fallbacks from earlier git history"
 regexes = [

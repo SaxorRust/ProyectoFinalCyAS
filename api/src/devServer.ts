@@ -1,6 +1,9 @@
 import http from 'node:http';
 import { URL } from 'node:url';
 import { handleApiRequest } from './router';
+import { loadLocalEnv } from './utils/env';
+
+loadLocalEnv();
 
 const PORT = Number(process.env.PORT) || 7071;
 const MAX_BODY_BYTES = 1024 * 1024;

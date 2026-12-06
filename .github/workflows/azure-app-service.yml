@@ -315,7 +315,7 @@ jobs:
 
       - name: Ensure sensitive files are not tracked in git
         run: |
-          SENSITIVE=$(git ls-files '.env' '.env.*' 'local.settings.json' '*.pem' '*.key' '*.pfx' '*.p12' '*.publishsettings' | grep -vE '(^|/)\.env\.example$' || true)
+          SENSITIVE=$(git ls-files | grep -iE '(^|/)\.env($|\.)|\.env$|\.local\.settings\.json$|(^|/)local\.settings(\.[^/]+)?\.json$|\.(pem|key|pfx|p12|cer|crt|p7b|jks|keystore|publishsettings|secret|secrets)$|publishprofile.*\.xml$|credentials.*\.json$|service-account.*\.json$|cuenta.*azure' | grep -vE '(^|/)\.env\.example$' || true)
           if [ -n "$SENSITIVE" ]; then
             echo "::error::Se detectaron archivos de secretos rastreados en git:"
             echo "$SENSITIVE"

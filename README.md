@@ -33,6 +33,7 @@ Plataforma integral de control de acceso para un laboratorio universitario que c
 | **Guía operativa de Azure** | Inventario ya desplegado (`rg-cyas-buap`), comandos de verificación, IAM/costos `$0`, capturas y limpieza | [`docs/GUIA_AZURE_DESPLIEGUE_Y_CONFIGURACION.md`](docs/GUIA_AZURE_DESPLIEGUE_Y_CONFIGURACION.md) |
 | **Buenas prácticas en la nube** | Convenciones CAF, selección de regiones, etiquetado FinOps, costos `$0` y endurecimiento Azure | [`docs/BUENAS_PRACTICAS_NUBE_AZURE.md`](docs/BUENAS_PRACTICAS_NUBE_AZURE.md) |
 | **Scripts de aprovisionamiento y despliegue** | Bash y PowerShell para aprovisionar/endurecer en Azure y ejecutar despliegue local | [`scripts/`](scripts/) |
+| **Gestión del repositorio y secretos** | Flujo directo en `main`, `.gitignore`, `.env` local y hook `pre-commit` anti-fugas | [`CONTRIBUTING.md`](CONTRIBUTING.md) |
 | **Reporte técnico LaTeX** | Documento técnico completo (21 apartados) para entrega en PDF | [`main.tex`](main.tex) |
 
 ---
@@ -45,12 +46,20 @@ Plataforma integral de control de acceso para un laboratorio universitario que c
 
 ## Instalación y ejecución local
 
-### 1. Instalar dependencias
+### 1. Instalar dependencias y activar protección de secretos
 
 ```bash
+# Activa el hook pre-commit local anti-secretos (.githooks/pre-commit)
+./scripts/setup-git-hooks.sh
+
+# Copia la plantilla de entorno local (nunca subas .env a Git)
+cp api/.env.example api/.env
+
 cd api && npm install
 cd ../app && npm install
 ```
+
+> **Flujo de trabajo del equipo:** Todos los cambios se integran directamente en la rama principal `main` siguiendo [`CONTRIBUTING.md`](CONTRIBUTING.md) para agilizar la colaboración y evitar errores de ramas.
 
 ### 2. Iniciar el servidor API local (puerto `7071`)
 

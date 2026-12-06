@@ -1,5 +1,23 @@
 import crypto from 'node:crypto';
 import { PublicUser, SessionPayload, User } from '../types/models';
+import { loadLocalEnv } from './env';
+
+loadLocalEnv();
+
+const INSECURE_PLACEHOLDERS = new Set([
+  'changeme',
+  'change-me',
+  'secret',
+  'my-secret',
+  'password',
+  'default',
+  'example',
+  'placeholder',
+  'tu_secreto',
+  'tu-secreto',
+  '123456',
+  '12345678',
+]);
 
 function isProductionRuntime(): boolean {
   return (
@@ -8,16 +26,28 @@ function isProductionRuntime(): boolean {
   );
 }
 
-function resolveRuntimeSecret(
+function isWeakOrPlaceholderSecret(secret: string): boolean {
+  const normalized = secret.trim().toLowerCase();
+  return normalized.length < 16 || INSECURE_PLACEHOLDERS.has(normalized);
+}
+
+export function resolveRuntimeSecret(
   envVar: 'SESSION_SIGNING_SECRET' | 'PASSWORD_HASH_SALT',
   randomBytesLength: number
 ): string {
   const configured = process.env[envVar]?.trim();
   if (configured) {
-    if (isProductionRuntime() && configured.length < 16) {
-      console.warn(
-        `[CyAS Security] La variable ${envVar} es demasiado corta para producción; se recomienda una clave aleatoria de al menos 32 caracteres.`
-      );
+    if (isWeakOrPlaceholderSecret(configured)) {
+      if (process.env.STRICT_SECRETS === 'true') {
+        throw new Error(
+          `La variable de entorno secreta ${envVar} es débil o usa un valor de marcador de posición.`
+        );
+      }
+      if (isProductionRuntime()) {
+        console.warn(
+          `[CyAS Security] La variable ${envVar} es demasiado corta o insegura para producción; se recomienda una clave aleatoria de al menos 32 caracteres.`
+        );
+      }
     }
     return configured;
   }

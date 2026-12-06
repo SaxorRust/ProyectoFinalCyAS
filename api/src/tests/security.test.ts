@@ -10,6 +10,8 @@ import { handleApiRequest } from '../router';
 import { createAppServer } from '../server';
 import { getStore, resetStore } from '../store/memoryStore';
 import { DEMO_MFA_CODE } from '../store/seedData';
+import { loadLocalEnv, parseEnvContent } from '../utils/env';
+import { resolveRuntimeSecret } from '../utils/security';
 
 async function loginAs(correo: string, withMfa = true): Promise<string> {
   const res = await handleApiRequest({
@@ -343,3 +345,115 @@ describe('Suite de pruebas de seguridad CyAS (P01–P15 + PEP + IoT + Auditoría
     expect(iotStudRes.status).toBe(403);
   });
 });
+
+describe('Gestión de secretos (.env, .gitignore y validación estricta)', () => {
+  it('parseEnvContent y loadLocalEnv cargan variables locales sin sobrescribir process.env ni actuar en producción', () => {
+    const parsed = parseEnvContent(
+      [
+        '# comentario',
+        'PORT=7075 # inline comment',
+        'export CORS_ORIGIN="http://localhost:5173"',
+        "SINGLE_QUOTED='valor con espacios'",
+        'EMPTY_VAR=',
+      ].join('\n')
+    );
+    expect(parsed.PORT).toBe('7075');
+    expect(parsed.CORS_ORIGIN).toBe('http://localhost:5173');
+    expect(parsed.SINGLE_QUOTED).toBe('valor con espacios');
+    expect(parsed.EMPTY_VAR).toBe('');
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cyas-env-'));
+    const envFile = path.join(tmpDir, '.env');
+    const prevFoo = process.env.CYAS_TEST_VAR_A;
+    const prevExisting = process.env.CYAS_TEST_VAR_EXISTING;
+    const prevNodeEnv = process.env.NODE_ENV;
+    try {
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- Ruta temporal controlada por os.mkdtempSync en pruebas
+      fs.writeFileSync(
+        envFile,
+        'CYAS_TEST_VAR_A=desde_env\nCYAS_TEST_VAR_EXISTING=no_sobrescribir\n',
+        'utf8'
+      );
+      process.env.CYAS_TEST_VAR_EXISTING = 'valor_azure';
+      delete process.env.CYAS_TEST_VAR_A;
+
+      const loaded = loadLocalEnv({ envPath: envFile, force: true });
+      expect(loaded).toContain('CYAS_TEST_VAR_A');
+      expect(loaded).not.toContain('CYAS_TEST_VAR_EXISTING');
+      expect(process.env.CYAS_TEST_VAR_A).toBe('desde_env');
+      expect(process.env.CYAS_TEST_VAR_EXISTING).toBe('valor_azure');
+
+      // En producción no debe cargar archivos .env automáticamente
+      delete process.env.CYAS_TEST_VAR_A;
+      process.env.NODE_ENV = 'production';
+      expect(loadLocalEnv({ envPath: envFile })).toEqual([]);
+      expect(process.env.CYAS_TEST_VAR_A).toBeUndefined();
+    } finally {
+      if (prevFoo === undefined) delete process.env.CYAS_TEST_VAR_A;
+      else process.env.CYAS_TEST_VAR_A = prevFoo;
+      if (prevExisting === undefined) delete process.env.CYAS_TEST_VAR_EXISTING;
+      else process.env.CYAS_TEST_VAR_EXISTING = prevExisting;
+      if (prevNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = prevNodeEnv;
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('resolveRuntimeSecret rechaza secretos faltantes o marcadores débiles cuando STRICT_SECRETS=true', () => {
+    const prevStrict = process.env.STRICT_SECRETS;
+    const prevSecret = process.env.SESSION_SIGNING_SECRET;
+    try {
+      process.env.STRICT_SECRETS = 'true';
+      delete process.env.SESSION_SIGNING_SECRET;
+      expect(() => resolveRuntimeSecret('SESSION_SIGNING_SECRET', 32)).toThrow();
+
+      process.env.SESSION_SIGNING_SECRET = 'changeme';
+      expect(() => resolveRuntimeSecret('SESSION_SIGNING_SECRET', 32)).toThrow();
+
+      process.env.SESSION_SIGNING_SECRET = 'corta';
+      expect(() => resolveRuntimeSecret('SESSION_SIGNING_SECRET', 32)).toThrow();
+
+      const validSecret = 'a1b2c3d4e5f60718293a4b5c6d7e8f90';
+      process.env.SESSION_SIGNING_SECRET = validSecret;
+      expect(resolveRuntimeSecret('SESSION_SIGNING_SECRET', 32)).toBe(validSecret);
+
+      process.env.STRICT_SECRETS = 'false';
+      delete process.env.SESSION_SIGNING_SECRET;
+      const ephemeral = resolveRuntimeSecret('SESSION_SIGNING_SECRET', 32);
+      expect(ephemeral).toMatch(/^[a-f0-9]{64}$/);
+    } finally {
+      if (prevStrict === undefined) delete process.env.STRICT_SECRETS;
+      else process.env.STRICT_SECRETS = prevStrict;
+      if (prevSecret === undefined) delete process.env.SESSION_SIGNING_SECRET;
+      else process.env.SESSION_SIGNING_SECRET = prevSecret;
+    }
+  });
+
+  it('.gitignore y plantillas .env.example protegen archivos sensibles sin contener secretos reales', () => {
+    const repoRoot = path.resolve(__dirname, '../../..');
+    const gitignore = fs.readFileSync(path.join(repoRoot, '.gitignore'), 'utf8');
+    for (const requiredPattern of [
+      '.env',
+      '.env.*',
+      '*.env',
+      '!.env.example',
+      '*.PublishSettings',
+      '*.publishsettings',
+      'local.settings.json',
+      '*.pem',
+      '*.key',
+    ]) {
+      expect(gitignore).toContain(requiredPattern);
+    }
+
+    const apiEnvExample = parseEnvContent(
+      fs.readFileSync(path.join(repoRoot, 'api/.env.example'), 'utf8')
+    );
+    expect(apiEnvExample.SESSION_SIGNING_SECRET).toBe('');
+    expect(apiEnvExample.PASSWORD_HASH_SALT).toBe('');
+
+    const appEnvExample = fs.readFileSync(path.join(repoRoot, 'app/.env.example'), 'utf8');
+    expect(appEnvExample).toContain('VITE_');
+  });
+});
+
