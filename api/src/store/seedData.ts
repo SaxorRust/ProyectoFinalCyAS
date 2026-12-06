@@ -367,6 +367,17 @@ export function createSeedAclRules(): AclRule[] {
       activa: true,
     },
     {
+      id: 'ACL-08',
+      prioridad: 80,
+      origenVlan: 50,
+      destinoVlan: 30,
+      puerto: '443,5985',
+      protocolo: 'TCP',
+      accion: 'PERMITIR',
+      descripcion: 'Mantenimiento técnico cifrado (HTTPS/WinRM) desde VLAN 50 hacia estaciones del laboratorio en VLAN 30; nunca hacia VLAN 10 ni VLAN 20.',
+      activa: true,
+    },
+    {
       id: 'ACL-DEFAULT',
       prioridad: 999,
       origenVlan: 'ANY',

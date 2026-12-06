@@ -19,14 +19,20 @@ export interface NetworkSimulationResult {
   protocolo: string;
 }
 
-function matchesPort(rulePort: string, reqPort: string): boolean {
-  if (rulePort === 'ANY' || reqPort === 'ANY') return true;
+function matchesPort(rulePort: string, reqPort: string, accion: AclRule['accion']): boolean {
+  if (rulePort === 'ANY') return true;
+  if (reqPort === 'ANY') return accion === 'DENEGAR';
   const ports = rulePort.split(',').map((p) => p.trim());
   return ports.includes(reqPort.trim());
 }
 
-function matchesProtocol(ruleProto: AclRule['protocolo'], reqProto: string): boolean {
-  if (ruleProto === 'ANY' || reqProto === 'ANY') return true;
+function matchesProtocol(
+  ruleProto: AclRule['protocolo'],
+  reqProto: string,
+  accion: AclRule['accion']
+): boolean {
+  if (ruleProto === 'ANY') return true;
+  if (reqProto === 'ANY') return accion === 'DENEGAR';
   return ruleProto === reqProto;
 }
 
@@ -65,8 +71,8 @@ export function evaluateAclCommunication(
   for (const rule of rules) {
     const srcMatch = rule.origenVlan === 'ANY' || rule.origenVlan === req.origenVlan;
     const dstMatch = rule.destinoVlan === 'ANY' || rule.destinoVlan === req.destinoVlan;
-    const portMatch = matchesPort(rule.puerto, reqPort);
-    const protoMatch = matchesProtocol(rule.protocolo, reqProto);
+    const portMatch = matchesPort(rule.puerto, reqPort, rule.accion);
+    const protoMatch = matchesProtocol(rule.protocolo, reqProto, rule.accion);
 
     if (srcMatch && dstMatch && portMatch && protoMatch) {
       return {

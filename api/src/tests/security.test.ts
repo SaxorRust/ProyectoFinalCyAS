@@ -364,6 +364,107 @@ describe('Suite de pruebas de seguridad CyAS (P01–P15 + PEP + IoT + Auditoría
     });
     expect(iotStudRes.status).toBe(403);
   });
+
+  it('Partes 4 y 5 (PDP/ABAC/ACL): permite mantenimiento técnico acotado (ACL-08) evitando function creep y salto de VLAN, bloquea CRITICO a profesor y protege RBAC contra prototipos', async () => {
+    const techToken = await loginAs('tecnico.lab@demo.buap.edu', true);
+    const profToken = await loginAs('profesor.cyas@demo.buap.edu', true);
+
+    // 1. Técnico en ResourcesPage modifica su equipo asignado RES-PC-LAB01 (VLAN 50 -> 30, 11:00) -> 200 PERMITIDO
+    const techOk = await handleApiRequest({
+      method: 'PATCH',
+      path: '/api/resources/RES-PC-LAB01',
+      query: {},
+      headers: { authorization: `Bearer ${techToken}` },
+      body: { estado: 'MANTENIMIENTO', horaActual: 11 },
+    });
+    expect(techOk.status).toBe(200);
+    expect((techOk.body as { decision: { reglaId: string } }).decision.reglaId).toBe('PDP-ALLOW');
+
+    // 2. Técnico fuera de horario (23:00) -> 403 ABAC-03-SCHEDULE
+    const techLate = await handleApiRequest({
+      method: 'PATCH',
+      path: '/api/resources/RES-PC-LAB01',
+      query: {},
+      headers: { authorization: `Bearer ${techToken}` },
+      body: { estado: 'ACTIVO', horaActual: 23 },
+    });
+    expect(techLate.status).toBe(403);
+    expect((techLate.body as { decision: { reglaId: string } }).decision.reglaId).toBe('ABAC-03-SCHEDULE');
+
+    // 3. Sin salto lateral a VLAN 20 (RES-PC-LAB02) ni VLAN 10 (RES-SRV-ADMIN) -> 403
+    const techVlan20 = await handleApiRequest({
+      method: 'PATCH',
+      path: '/api/resources/RES-PC-LAB02',
+      query: {},
+      headers: { authorization: `Bearer ${techToken}` },
+      body: { estado: 'MANTENIMIENTO', horaActual: 11 },
+    });
+    expect(techVlan20.status).toBe(403);
+
+    const techVlan10 = await handleApiRequest({
+      method: 'PATCH',
+      path: '/api/resources/RES-SRV-ADMIN',
+      query: {},
+      headers: { authorization: `Bearer ${techToken}` },
+      body: { estado: 'MANTENIMIENTO', horaActual: 11 },
+    });
+    expect(techVlan10.status).toBe(403);
+
+    // 4. ACL-08 solo permite TCP 443/5985 hacia VLAN 30; rechaza SSH (22), RDP (3389), UDP y ANY
+    const acl443 = await handleApiRequest({
+      method: 'POST',
+      path: '/api/network/simulate',
+      query: {},
+      headers: { authorization: `Bearer ${techToken}` },
+      body: { origenVlan: 50, destinoVlan: 30, puerto: '443', protocolo: 'TCP' },
+    });
+    expect(acl443.status).toBe(200);
+    expect((acl443.body as { result: { permitido: boolean; reglaId: string } }).result.permitido).toBe(true);
+    expect((acl443.body as { result: { reglaId: string } }).result.reglaId).toBe('ACL-08');
+
+    for (const blocked of [
+      { origenVlan: 50, destinoVlan: 30, puerto: '22', protocolo: 'TCP' },
+      { origenVlan: 50, destinoVlan: 30, puerto: '3389', protocolo: 'TCP' },
+      { origenVlan: 50, destinoVlan: 30, puerto: '443', protocolo: 'UDP' },
+      { origenVlan: 50, destinoVlan: 30, puerto: 'ANY', protocolo: 'TCP' },
+      { origenVlan: 50, destinoVlan: 10, puerto: '443', protocolo: 'TCP' },
+      { origenVlan: 50, destinoVlan: 20, puerto: '443', protocolo: 'TCP' },
+    ]) {
+      const res = await handleApiRequest({
+        method: 'POST',
+        path: '/api/network/simulate',
+        query: {},
+        headers: { authorization: `Bearer ${techToken}` },
+        body: blocked,
+      });
+      expect(res.status).toBe(200);
+      expect((res.body as { result: { permitido: boolean } }).result.permitido).toBe(false);
+    }
+
+    // 5. ABAC-02 bloquea recurso CRITICO para PROFESOR
+    const profCrit = await handleApiRequest({
+      method: 'POST',
+      path: '/api/evaluate',
+      query: {},
+      headers: { authorization: `Bearer ${profToken}` },
+      body: { recursoId: 'RES-SRV-ADMIN', operacion: 'CONSULTAR_RECURSOS' },
+    });
+    expect(profCrit.status).toBe(200);
+    expect((profCrit.body as { decision: { decision: string; reglaId: string } }).decision.decision).toBe('DENEGADO');
+    expect((profCrit.body as { decision: { reglaId: string } }).decision.reglaId).toBe('ABAC-02-CLASS');
+
+    // 6. Operación desconocida o propiedad de prototipo -> denegar por defecto (RBAC-DENY)
+    const protoOp = await handleApiRequest({
+      method: 'POST',
+      path: '/api/evaluate',
+      query: {},
+      headers: { authorization: `Bearer ${profToken}` },
+      body: { recursoId: 'RES-SRV-ACAD', operacion: 'toString' },
+    });
+    expect(protoOp.status).toBe(200);
+    expect((protoOp.body as { decision: { decision: string; reglaId: string } }).decision.decision).toBe('DENEGADO');
+    expect((protoOp.body as { decision: { reglaId: string } }).decision.reglaId).toBe('RBAC-DENY');
+  });
 });
 
 describe('Gestión de secretos (.env, .gitignore y validación estricta)', () => {

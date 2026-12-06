@@ -222,8 +222,10 @@ export function evaluateAccessRequest(
   // -------------------------------------------------------------------------
   // CAPA 3: Evaluación RBAC (Denegar por defecto)
   // -------------------------------------------------------------------------
-  const opRow = store.rbacMatrix[request.operacion];
-  const rbacCell = opRow?.[user.rol];
+  const opRow = Object.hasOwn(store.rbacMatrix, request.operacion)
+    ? store.rbacMatrix[request.operacion]
+    : undefined;
+  const rbacCell = opRow && Object.hasOwn(opRow, user.rol) ? opRow[user.rol] : undefined;
 
   if (!rbacCell || rbacCell.permiso === 'NO') {
     const motivo = `RBAC deniega '${request.operacion}' para el rol ${user.rol}. ${rbacCell?.justificacion ?? 'Sin regla explícita (denegar por defecto).'}`;
@@ -257,11 +259,11 @@ export function evaluateAccessRequest(
   // -------------------------------------------------------------------------
   const ctx = request.contexto ?? {};
 
-  // ABAC-02: Departamento (aplica a ESTUDIANTE y PROFESOR sobre recursos de catálogo)
+  // ABAC-02: Departamento y clasificación (aplica a ESTUDIANTE y PROFESOR sobre recursos de catálogo)
   if (isPolicyActive(store.abacPolicies, 'ABAC-02') && resource) {
-    if (user.rol === 'ESTUDIANTE') {
+    if (user.rol === 'ESTUDIANTE' || user.rol === 'PROFESOR') {
       if (resource.clasificacion === 'CRITICO' || resource.clasificacion === 'RESTRINGIDO') {
-        const motivo = `ABAC-02 bloquea acceso de ESTUDIANTE a recurso con clasificación ${resource.clasificacion}.`;
+        const motivo = `ABAC-02 bloquea acceso de ${user.rol} a recurso con clasificación ${resource.clasificacion}.`;
         capas.push({ capa: 'ABAC', estado: 'DENEGADO', reglaId: 'ABAC-02-CLASS', detalle: motivo });
         return finalizeDecision(
           {
@@ -279,7 +281,7 @@ export function evaluateAccessRequest(
           recordAudit
         );
       }
-      if (resource.departamento !== user.departamento) {
+      if (user.rol === 'ESTUDIANTE' && resource.departamento !== user.departamento) {
         const motivo = `ABAC-02 deniega acceso: el estudiante pertenece a '${user.departamento}', pero el recurso pertenece a '${resource.departamento}'.`;
         capas.push({ capa: 'ABAC', estado: 'DENEGADO', reglaId: 'ABAC-02-DEPT', detalle: motivo });
         return finalizeDecision(
@@ -382,8 +384,13 @@ export function evaluateAccessRequest(
     const origenVlan = ctx.origenVlan ?? user.vlanAsignada;
     const destinoVlan = ctx.destinoVlan ?? resource?.vlanId ?? iotDevice?.vlanId;
     if (destinoVlan && origenVlan !== destinoVlan) {
-      const defaultPort =
-        request.operacion === 'CONSULTAR_RECURSOS' && destinoVlan === 50 ? '443' : ctx.puerto ?? 'ANY';
+      const isAcademicHttps = request.operacion === 'CONSULTAR_RECURSOS' && destinoVlan === 50;
+      const isTechMaintenance =
+        user.rol === 'TECNICO' &&
+        (request.operacion === 'MODIFICAR_RECURSOS' || request.operacion === 'CONSULTAR_RECURSOS') &&
+        origenVlan === 50 &&
+        destinoVlan === 30;
+      const defaultPort = isAcademicHttps || isTechMaintenance ? '443' : ctx.puerto ?? 'ANY';
       const aclResult = evaluateAclCommunication({
         origenVlan,
         destinoVlan,
