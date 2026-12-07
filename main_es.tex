@@ -34,7 +34,7 @@
 % --- Codificación, idioma y tipografía --------------------------------------
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
-\usepackage[spanish,es-tabla]{babel}
+\usepackage[spanish,es-tabla,es-noquoting]{babel}
 \usepackage{mathptmx}
 \usepackage{microtype}
 \setlength{\emergencystretch}{1.5em}
@@ -103,20 +103,10 @@
 % --- Rutas de evidencias -----------------------------------------------------
 \graphicspath{{figuras/}}
 
-% ============================================================================
-% MACROS DE ANDAMIAJE (eliminar al insertar todas las capturas finales)
-% ============================================================================
-\newcommand{\pendiente}[1]{\textcolor{red!65!black}{\textbf{[Pendiente:} #1\textbf{]}}}
-
-\newcommand{\evidenciaPendiente}[2]{%
-  \begin{center}
-    \fcolorbox{black!55}{black!4}{%
-      \parbox{0.94\linewidth}{%
-        \scriptsize\textbf{[Evidencia pendiente --- #1]}\\[1pt]
-        \scriptsize\textit{#2}%
-      }%
-    }%
-  \end{center}
+% --- Marco limpio para capturas de pantalla ----------------------------------
+\newcommand{\screenimg}[2][0.98\linewidth]{%
+  \setlength{\fboxsep}{0.6pt}\setlength{\fboxrule}{0.4pt}%
+  \fcolorbox{black!25}{white}{\includegraphics[width=#1]{#2}}%
 }
 
 % ============================================================================
@@ -150,17 +140,17 @@
     \begin{abstract}
       \noindent\small\textit{%
       Este proyecto diseña e implementa una plataforma integral de control de acceso para un laboratorio
-      universitario en Microsoft Azure. La plataforma administra identidades, recursos protegidos y
-      políticas de autorización para cinco perfiles---administrador, profesor, técnico, estudiante
-      y auditor---y combina modelos basados en roles (RBAC), atributos (ABAC) y relaciones (ReBAC)
-      en un único motor de decisión que deniega por defecto y explica cada decisión. Incluye
-      administración de identidades y recursos, dispositivos IoT simulados, segmentación de red
-      con reglas ACL y un módulo de auditoría inmutable, desplegado en Azure App Service
-      (plan Linux Básico \texttt{B1} bajo \textit{Azure for Students} para mejorar la estabilidad y disponibilidad
-      sin cambiar a pago por uso). Quince casos de prueba funcionales y negativos verifican el bloqueo
-      de operaciones no autorizadas, incluyendo escalamiento de privilegios, cuentas deshabilitadas,
-      acceso entre segmentos y alteración de bitácoras. Se documentan las limitaciones observadas en
-      \textit{Azure for Students} junto con las mejoras propuestas para un entorno de producción.}
+      universitario en Microsoft Azure. La plataforma administra identidades, recursos protegidos por nivel
+      de defensa y políticas de autorización para cinco perfiles---administrador, profesor, técnico,
+      estudiante y auditor---combinando modelos basados en roles (RBAC), atributos (ABAC) y relaciones
+      (ReBAC) en un único motor de decisión que deniega por defecto, minimiza información frente a amenazas
+      internas y explica cada decisión. Incorpora autenticación endurecida con segundo factor TOTP real
+      (RFC~6238, enrolamiento QR y protección anti-replay), vista dedicada de perfil de identidad,
+      administración de identidades y recursos, dispositivos IoT simulados, segmentación de red con
+      reglas ACL y auditoría inmutable, desplegado en Azure App Service Linux bajo \textit{Azure for Students}
+      con CI/CD y controles DevSecOps. Quince casos de prueba funcionales y negativos (\texttt{P01--P15}) más
+      pruebas de regresión verifican el bloqueo de operaciones no autorizadas, escalamiento de privilegios,
+      cuentas deshabilitadas, acceso entre segmentos, descubrimiento interno y alteración de bitácoras.}
     \end{abstract}
     \vspace{2pt}
     \hrule
@@ -235,35 +225,35 @@ El principio de mínimo privilegio establece que toda identidad debe contar úni
 \label{sec:diagrama-arquitectura}
 
 La plataforma se organiza en siete componentes desacoplados que mantienen separadas la administración, la evaluación de permisos y la auditoría (Fig.~\ref{fig:architecture}):
-(1)~\textbf{Interfaz de usuario} (\texttt{/app}): aplicación SPA en React~19, TypeScript, Vite y Tailwind CSS que expone las ocho vistas requeridas (Panel principal, Usuarios, Recursos, Políticas, Solicitudes, Auditoría, Red/ACL y Dispositivos IoT).
-(2)~\textbf{Módulo de identidades}: administra usuarios, roles, departamentos, estado de cuenta, horarios autorizados, grupos académicos, equipos asignados y VLAN.
-(3)~\textbf{Motor de autorización (PDP/PEP)}: punto de aplicación en servidor (\texttt{api/src/middleware/pep.ts}) y motor de decisión (\texttt{api/src/engine/pdpEngine.ts}) que interceptan toda operación HTTP protegida y aplican denegación por defecto.
-(4)~\textbf{Módulo de recursos}: representa estaciones de trabajo, servidores, switches y servicios académicos protegidos con clasificación y metadatos de propiedad.
+(1)~\textbf{Interfaz de usuario} (\texttt{/app}): aplicación SPA en React~19, TypeScript, Vite y Tailwind CSS que expone nueve vistas con navegación acotada por rol (Panel principal, Mi perfil, Usuarios/Mis grupos, Recursos, Políticas, Solicitudes, Auditoría, Red/ACL y Dispositivos IoT).
+(2)~\textbf{Módulo de identidades}: administra usuarios, roles, departamentos, estado de cuenta, horarios autorizados, grupos académicos, equipos asignados, VLAN y estado de enrolamiento TOTP.
+(3)~\textbf{Motor de autorización (PDP/PEP)}: punto de aplicación en servidor (\texttt{api/src/middleware/pep.ts}) y motor de decisión (\texttt{api/src/engine/pdpEngine.ts}) que interceptan toda operación HTTP protegida, aplican denegación por defecto y minimizan la información devuelta a perfiles de menor privilegio.
+(4)~\textbf{Módulo de recursos}: clasifica los activos en tres niveles de defensa (\emph{Plataforma académica}, \emph{Equipo de laboratorio} e \emph{Infraestructura crítica}) con metadatos de propiedad y segmento VLAN.
 (5)~\textbf{Módulo de auditoría}: bitácora solo-anexar (\texttt{api/src/store/memoryStore.ts}) que registra todo evento de autenticación, autorización y administración sin exponer operaciones destructivas.
 (6)~\textbf{Módulo de red e IoT}: modela las VLAN 10--50, reglas ACL priorizadas (\texttt{api/src/engine/aclEngine.ts}) y tres dispositivos IoT simulados en VLAN~40.
-(7)~\textbf{Entorno de despliegue}: Azure App Service en Linux (plan Básico \texttt{B1} bajo \textit{Azure for Students}, \texttt{NODE:22-lts}) que sirve el frontend React compilado y la API \texttt{/api} desde un único proceso Node.js~22 (\texttt{api/src/server.ts}), desplegado mediante GitHub Actions \citep{microsoft_app_service}.
+(7)~\textbf{Entorno de despliegue}: Azure App Service en Linux (\texttt{NODE:22-lts}) dentro de \textit{Azure for Students}, que sirve el frontend React compilado y la API \texttt{/api} desde un único proceso Node.js~22 (\texttt{api/src/server.ts}), desplegado mediante GitHub Actions \citep{microsoft_app_service}.
 
 \begin{figure*}[t]
   \centering
   \includegraphics[width=0.95\textwidth]{arquitectura_es.pdf}
-  \caption{Arquitectura general de siete componentes desplegada en Azure App Service Linux (plan Básico \texttt{B1}) y flujo numerado en seis pasos de una solicitud de acceso a través del PEP en servidor, el PDP de 5 capas y el módulo de auditoría inmutable.}
+  \caption{Arquitectura general de siete componentes desplegada en Azure App Service Linux y flujo numerado en seis pasos de una solicitud de acceso a través del PEP en servidor, el PDP de 5 capas y el módulo de auditoría inmutable.}
   \label{fig:architecture}
 \end{figure*}
 
-\noindent\textbf{Recursos protegidos y operaciones aplicables:} La Tabla~\ref{tab:resources-ops} inventaría cada clase de recurso protegido definido en \texttt{api/src/store/seedData.ts}, junto con su clasificación, segmento VLAN y operaciones permitidas sobre cada uno.
+\noindent\textbf{Recursos protegidos y niveles de defensa:} La Tabla~\ref{tab:resources-ops} inventaría cada clase de recurso protegido definido en \texttt{api/src/store/seedData.ts}, diferenciando explícitamente plataformas que dan acceso a personal y alumnado autorizado (\emph{Plataforma académica}) de los equipos de laboratorio y de los servidores que sostienen procesos críticos (\emph{Infraestructura crítica} en VLAN~10, inaccesibles y ocultos para perfiles no administrativos).
 
 \begin{table*}[t]
   \centering
-  \caption{Inventario de recursos protegidos del laboratorio, clasificación, segmento VLAN y operaciones aplicables.}
+  \caption{Inventario de recursos protegidos del laboratorio, nivel de defensa, clasificación, VLAN y operaciones aplicables.}
   \label{tab:resources-ops}
   \scriptsize
   \begin{tabularx}{\linewidth}{@{}l l l c X@{}}
     \toprule
-    \textbf{Clase de recurso} & \textbf{IDs en la plataforma} & \textbf{Clasificación} & \textbf{VLAN} & \textbf{Operaciones aplicables} \\
+    \textbf{Nivel / Clase de recurso} & \textbf{IDs en la plataforma} & \textbf{Clasificación} & \textbf{VLAN} & \textbf{Operaciones aplicables} \\
     \midrule
-    Servicios académicos & \texttt{RES-SRV-ACAD}, \texttt{RES-LAB-REDES} & Académico & 50 & \texttt{CONSULTAR\_RECURSOS}, \texttt{MODIFICAR\_RECURSOS}, \texttt{AUTORIZAR\_SOLICITUDES} \\
-    Estaciones de cómputo & \texttt{RES-PC-LAB01}, \texttt{RES-PC-LAB02} & Académico / Restringido & 30 / 20 & \texttt{CONSULTAR\_RECURSOS}, \texttt{MODIFICAR\_RECURSOS} \\
-    Servidor admin y switch & \texttt{RES-SRV-ADMIN}, \texttt{RES-SW-CORE} & Crítico & 10 & \texttt{CONSULTAR\_RECURSOS}, \texttt{MODIFICAR\_RECURSOS}, \texttt{AUTORIZAR\_SOLICITUDES} \\
+    Plataforma académica & \texttt{RES-SRV-ACAD}, \texttt{RES-LAB-REDES} & Académico & 50 & \texttt{CONSULTAR\_RECURSOS}, \texttt{MODIFICAR\_RECURSOS} (docente titular vía \texttt{ACL-04}), \texttt{AUTORIZAR\_SOLICITUDES} \\
+    Equipo de laboratorio & \texttt{RES-PC-LAB01}, \texttt{RES-PC-LAB02} & Académico / Restringido & 30 / 20 & \texttt{CONSULTAR\_RECURSOS}, \texttt{MODIFICAR\_RECURSOS} (técnico asignado vía \texttt{ReBAC-02} + \texttt{ACL-08}) \\
+    Infraestructura crítica & \texttt{RES-SRV-ADMIN}, \texttt{RES-SW-CORE} & Crítico & 10 & \texttt{CONSULTAR\_RECURSOS}, \texttt{MODIFICAR\_RECURSOS} (exclusivo \texttt{ADMINISTRADOR}; lectura para \texttt{AUDITOR}) \\
     Dispositivos IoT simulados & \texttt{IOT-LOCK-01}, \texttt{IOT-SENS-01}, \texttt{IOT-MON-01} & Alto / Medio & 40 & \texttt{ABRIR\_CERRADURA}, \texttt{LEER\_SENSOR}, \texttt{CONSULTAR\_MONITOREO}, \texttt{ACTIVAR\_DISPOSITIVO}, \texttt{ADMINISTRAR\_DISPOSITIVOS} \\
     Entidades de control interno & Identidades, Políticas, Auditoría & Control interno & 10 / 50 & \texttt{CONSULTAR/CREAR/MODIFICAR/ELIMINAR\_USUARIOS}, \texttt{MODIFICAR\_POLITICAS}, \texttt{CONSULTAR\_AUDITORIA} (solo lectura) \\
     \bottomrule
@@ -282,13 +272,13 @@ La plataforma se organiza en siete componentes desacoplados que mantienen separa
     \textbf{Tecnología / Herramienta} & \textbf{Función en el sistema} & \textbf{Justificación técnica} \\
     \midrule
     TypeScript (extremo a extremo) & Tipado compartido en \texttt{/app} y \texttt{/api} & Impone contratos estrictos en compilación entre UI, PEP, PDP y auditoría, reduciendo errores de validación. \\
-    React~19 + Vite & Interfaz SPA (8 vistas) y empaquetador & Modularidad por vista con retroalimentación clara \texttt{PERMITIDO}/\texttt{DENEGADO}; Vite genera artefactos compactos servidos por Node.js. \\
-    Tailwind CSS~v4 & Estilos responsivos de la interfaz & Diseño consistente basado en utilidades para diferenciar estados de seguridad sin sobrecarga de hojas CSS manuales. \\
-    Node.js~22 LTS (\texttt{server.ts} / \texttt{index.ts}) & Servidor unificado, PEP y motor PDP & Módulo nativo \texttt{crypto} (HMAC-SHA256) con dependencias mínimas; aplica seguridad real en servidor manteniendo compatibilidad con Azure Functions~v4. \\
+    React~19 + Vite + \texttt{qrcode} & Interfaz SPA (9 vistas) y QR SVG & Modularidad por vista con retroalimentación clara \texttt{PERMITIDO}/\texttt{DENEGADO} y renderizado QR SVG compatible con CSP estricta para TOTP. \\
+    Tailwind CSS~v4 & Estilos responsivos de la interfaz & Diseño consistente basado en utilidades para diferenciar estados de seguridad y niveles de defensa sin hojas CSS manuales. \\
+    Node.js~22 LTS (\texttt{server.ts} / \texttt{index.ts}) & Servidor unificado, PEP, PDP y TOTP & Módulo nativo \texttt{crypto} (HMAC-SHA256 y TOTP RFC~6238) con dependencias mínimas; aplica seguridad real en servidor manteniendo compatibilidad con Azure Functions~v4. \\
     Almacén en memoria + JSON/CSV & Persistencia determinista y exportación & Permite pruebas repetibles (\texttt{P01--P15}) y exportación de evidencias (\texttt{RF12}) sin aprovisionar bases de datos de pago en \textit{Azure for Students}. \\
-    Vitest & Motor de pruebas automatizadas & Ejecución rápida y reproducible de los 15 casos (\texttt{P01--P15}), 5 pruebas IoT y pruebas negativas de API en local y en CI. \\
-    Microsoft Entra ID + HMAC-SHA256 / MFA & Verificación de identidad y sesiones & Separa AuthN de AuthZ; admite Easy Auth (\texttt{x-ms-client-principal}) y mitiga restricciones del tenant BUAP con tokens firmados y MFA TOTP simulado. \\
-    Azure App Service Linux (Básico \texttt{B1}) & Alojamiento en la nube (\texttt{NODE:22-lts}, TLS~1.3) & Resuelve el bloqueo \texttt{sys.regionrestriction} sobre Static Web Apps; \texttt{B1} (bajo el beneficio de \textit{Azure for Students}, sin cambiar a pago por uso) sustituye a \texttt{F1} para eliminar la cuota de 60\,min/día de CPU y asegurar estabilidad, \textit{Always On} y alta disponibilidad durante la evaluación. \\
+    Vitest & Motor de pruebas automatizadas & Ejecución rápida y reproducible de los 15 casos (\texttt{P01--P15}), 5 pruebas IoT, TOTP RFC~6238 y controles anti-insider (17 pruebas integrales). \\
+    Microsoft Entra ID + HMAC-SHA256 + TOTP & Verificación de identidad y MFA real & Separa AuthN de AuthZ; admite Easy Auth (\texttt{x-ms-client-principal}) y mitiga restricciones del tenant BUAP con tokens firmados y TOTP real RFC~6238 (QR + anti-replay). \\
+    Azure App Service Linux (\texttt{NODE:22-lts}) & Alojamiento en la nube con TLS~1.3 & Resuelve el bloqueo \texttt{sys.regionrestriction} sobre Static Web Apps bajo \textit{Azure for Students}, manteniendo costo prácticamente nulo (\$0.01\,USD) sin pago por uso. \\
     Git, GitHub Actions, ESLint, Trivy, Gitleaks & Pipeline DevSecOps y escaneo de secretos & Automatiza compilación, pruebas, análisis SAST, revisión de vulnerabilidades y prevención de fuga de credenciales en cada cambio a \texttt{main}. \\
     \bottomrule
   \end{tabularx}
@@ -393,15 +383,15 @@ Siguiendo las consideraciones de seguridad ABAC de \citet{nist_sp_800_162} y el 
     \midrule
     A01 & Acceso no autorizado a recursos & Alta & Usuario sin sesión, deshabilitado o de otro departamento solicita un recurso protegido o inexistente. & Autenticación obligatoria, denegar por defecto, cuenta activa (\texttt{ABAC-01}), verificación de existencia y RBAC/ABAC/ReBAC. \\
     A02 & Escalamiento de privilegios & Crítica & Estudiante, técnico o auditor intenta cambiar roles o invocar rutas administrativas directamente. & El PEP en servidor exige RBAC en cada ruta \texttt{/api} (\texttt{HTTP 403}); nunca se confía en ocultar botones en UI. \\
-    A03 & Suplantación de identidad & Alta & Un atacante reutiliza credenciales débiles o falsifica tokens sin verificación de segundo factor. & Hashes SHA-256 con sal, tokens firmados HMAC-SHA256, MFA simulado y ruta de integración Entra ID. \\
-    A04 & Modificación indebida de políticas & Crítica & Usuario sin rol administrativo intenta desactivar reglas ABAC/ReBAC o alterar la matriz RBAC. & \texttt{PATCH /api/policies} restringido a \texttt{ADMINISTRADOR} vía PEP; intentos denegados auditados. \\
+    A03 & Suplantación de identidad & Alta & Un atacante reutiliza credenciales débiles o falsifica tokens sin verificación de segundo factor. & Hashes SHA-256 con sal, tokens firmados HMAC-SHA256, TOTP real RFC~6238 (QR + anti-replay), límite de intentos (\texttt{429}) y soporte Entra ID. \\
+    A04 & Modificación indebida de políticas & Crítica & Usuario sin rol administrativo intenta desactivar reglas ABAC/ReBAC o alterar la matriz RBAC. & \texttt{PATCH /api/policies} restringido a \texttt{ADMINISTRADOR} vía PEP; consulta global de políticas bloqueada (\texttt{403}) a roles menores. \\
     A05 & Borrado o alteración de bitácoras & Alta & Usuario o auditor de solo consulta intenta modificar o borrar registros para ocultar actividad. & Almacén solo-anexar; \texttt{DELETE/PUT/PATCH /api/audit} responde \texttt{403 AUDIT-IMMUTABLE} y registra el intento. \\
     A06 & Acceso desde VLAN no permitida & Alta & Equipo en VLAN~30 (Estudiantes) o VLAN~40 (IoT) intenta conectar con VLAN~10 (Admin) o SSH en VLAN~50. & Motor ACL priorizado (\texttt{ACL-01}, \texttt{ACL-02}, \texttt{ACL-03}) con regla implícita \texttt{ACL-DEFAULT} de denegación. \\
-    A07 & Evasión en cliente / IDOR & Alta & Usuario manipula JavaScript en el navegador o adivina el ID/URL directa de un recurso. & Toda decisión se ejecuta en el servidor Node.js (\texttt{/api}); se verifica existencia del recurso y políticas. \\
+    A07 & Evasión en cliente / IDOR / Descubrimiento interno & Alta & Usuario manipula JavaScript, adivina IDs o intenta enumerar infraestructura y políticas internas. & Decisiones y minimización de datos en servidor (\texttt{/api}); ocultamiento de servidores críticos, red, políticas y pruebas a roles menores. \\
     A08 & Uso indebido de dispositivos IoT & Alta & Cerradura, sensor o monitor deshabilitado o no confiable intenta ejecutar una operación. & \texttt{ABAC-04} verifica \texttt{estado}, \texttt{confiable}, roles permitidos y \texttt{ReBAC-02} antes de autorizar. \\
     A09 & Falla contextual ABAC o ReBAC & Media-Alta & Técnico edita equipo fuera de 08:00--18:00 o profesor modifica un grupo asignado a otro docente. & El PDP evalúa \texttt{ABAC-03}, \texttt{ReBAC-01} y \texttt{ReBAC-02} en cada solicitud. \\
-    A10 & Filtración de secretos en GitHub & Alta & Publicación accidental de contraseñas, tokens, archivos \texttt{.env} o credenciales personales. & \texttt{.gitignore} estricto, secretos en GitHub Actions, Gitleaks, cuentas ficticias y sin contraseñas en texto plano. \\
-    A11 & Permisos IAM amplios o cobros & Media-Alta & Asignar \texttt{Owner} innecesariamente o habilitar planes de pago por uso. & Mínimo privilegio en IAM, App Service Básico (\texttt{B1}) bajo \textit{Azure for Students} sin pago por uso, revisión de costos y limpieza final. \\
+    A10 & Filtración de secretos en GitHub & Alta & Publicación accidental de contraseñas, tokens, archivos \texttt{.env} o credenciales personales. & \texttt{.gitignore} estricto, secretos en GitHub Actions, Gitleaks, login sin credenciales prellenadas y sin contraseñas en texto plano. \\
+    A11 & Permisos IAM amplios o cobros & Media-Alta & Asignar \texttt{Owner} innecesariamente o habilitar planes de pago por uso. & Mínimo privilegio en IAM, App Service bajo \textit{Azure for Students} sin pago por uso (\$0.01\,USD reales), revisión de costos y protocolo de limpieza. \\
     A12 & Entradas malformadas / inyección & Media & Cargas manipuladas en formularios, consultas al PDP o filtros de auditoría. & Sanitización en servidor (\texttt{sanitizeText}), validación estricta en TypeScript y análisis JSON seguro. \\
     A13 & Degradación TLS / SSL stripping & Alta & Atacante en ruta intercepta HTTP o fuerza degradación a TLS~1.2 para robar tokens de sesión. & Azure App Service exige \texttt{minTlsVersion=1.3}, \texttt{scmMinTlsVersion=1.3}, \texttt{httpsOnly=true}, FTPS deshabilitado y HSTS; TLS~1.2 es rechazado. \\
     \bottomrule
@@ -414,26 +404,79 @@ Siguiendo las consideraciones de seguridad ABAC de \citet{nist_sp_800_162} y el 
 \section{Implementación}
 \label{sec:implementacion}
 
-\subsection{Módulo de identidades}
+\subsection{Módulo de identidades, perfil y recursos}
 \label{sec:impl-identidades}
 
-El módulo de identidades (\texttt{api/src/router.ts}, \texttt{app/src/pages/UsersPage.tsx}) almacena para cada usuario \texttt{id}, \texttt{nombre}, \texttt{correo}, \texttt{rol}, \texttt{departamento}, \texttt{estado} (\texttt{ACTIVO}/\texttt{DESHABILITADO}), \texttt{fechaRegistro}, \texttt{horarioPermitido}, \texttt{gruposAcademicos}, \texttt{equiposAsignados}, \texttt{vlanAsignada}, \texttt{mfaHabilitado} y un \texttt{passwordHash} SHA-256 con sal que se elimina mediante \texttt{toPublicUser()} antes de cualquier respuesta API. Permite registrar, consultar (acotado por rol), modificar, activar/desactivar cuentas, asignar roles y consultar los permisos de cada rol. Todas las rutas de escritura (\texttt{POST}, \texttt{PATCH}, \texttt{DELETE /api/users}) pasan por \texttt{enforcePolicy()}, bloqueando a usuarios sin privilegios con \texttt{HTTP 403} y registrando \texttt{INTENTO\_ADMIN\_NO\_AUTORIZADO}. Únicamente se usan cuentas ficticias \texttt{*.demo.buap.edu}.
+El módulo de identidades (\texttt{api/src/router.ts}, \texttt{app/src/pages/UsersPage.tsx}) almacena para cada usuario \texttt{id}, \texttt{nombre}, \texttt{correo}, \texttt{rol}, \texttt{departamento}, \texttt{estado} (\texttt{ACTIVO}/\texttt{DESHABILITADO}), \texttt{fechaRegistro}, \texttt{horarioPermitido}, \texttt{gruposAcademicos}, \texttt{equiposAsignados}, \texttt{vlanAsignada}, \texttt{mfaHabilitado}, \texttt{mfaConfigurado}, un secreto TOTP Base32 (\texttt{mfaSecret}) y un \texttt{passwordHash} SHA-256 con sal; tanto el hash como los secretos TOTP se eliminan mediante \texttt{toPublicUser()} antes de cualquier respuesta API. Adicionalmente, la vista dedicada \textbf{Mi perfil} (\texttt{app/src/pages/ProfilePage.tsx}) permite a cada usuario constatar de manera explícita su identificador único, grupos académicos (\texttt{ReBAC-01}), equipos asignados (\texttt{ReBAC-02}), VLAN, horario, vigencia de sesión, estado/rotación de autenticador TOTP y exclusivamente sus propios permisos efectivos (Fig.~\ref{fig:users-profile}).
 
-\evidenciaPendiente{Módulos de identidades y recursos}{Insertar capturas de \texttt{UsersPage} (alta, asignación de rol, activar/desactivar, consulta de permisos y bloqueo \texttt{P14}) y \texttt{ResourcesPage} (catálogo protegido, creación/edición y rechazo de edición no autorizada).}
+\begin{figure*}[t]
+  \centering
+  \begin{minipage}[t]{0.49\textwidth}
+    \centering
+    \screenimg[0.98\linewidth]{pantallaUsers.png}\\[2pt]
+    {\scriptsize (a) Gestión de identidades (\texttt{UsersPage}): alta, roles, edición inline y MFA.}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.49\textwidth}
+    \centering
+    \screenimg[0.98\linewidth]{pantallaPerfil.png}\\[2pt]
+    {\scriptsize (b) Pantalla de perfil (\texttt{ProfilePage}): ID, grupos, equipos y TOTP enrolado.}
+  \end{minipage}
+  \caption{Evidencias del módulo de identidades y la vista explícita de identidad digital (\texttt{Mi perfil}).}
+  \label{fig:users-profile}
+\end{figure*}
 
-\subsection{Motor de autorización}
+En el módulo de recursos (\texttt{app/src/pages/\allowbreak ResourcesPage.tsx}), los activos se clasifican en tres niveles de defensa: \emph{Plataforma académica} (servicios en VLAN~50 administrables por el docente titular vía \texttt{ACL-04} y \texttt{ReBAC-01}), \emph{Equipo de laboratorio} (mantenimiento técnico acotado vía \texttt{ReBAC-02} y \texttt{ACL-08}) e \emph{Infraestructura crítica} (servidores y switch core en VLAN~10 que sostienen procesos críticos). Para mitigar el descubrimiento interno por \emph{insiders}, el servidor filtra las respuestas de \texttt{/api/resources}, \texttt{/api/users}, \texttt{/api/dashboard}, \texttt{/api/iot}, \texttt{/api/network}, \texttt{/api/policies} y \texttt{/api/tests} según el privilegio de la sesión: los perfiles no administrativos nunca reciben el inventario de servidores críticos ni la matriz global, y su navegación muestra únicamente los módulos autorizados (Fig.~\ref{fig:resources-anti-insider}).
+
+\begin{figure*}[t]
+  \centering
+  \begin{minipage}[t]{0.49\textwidth}
+    \centering
+    \screenimg[0.98\linewidth]{pantallaRecursos.png}\\[2pt]
+    {\scriptsize (a) Catálogo completo (vista \texttt{ADMINISTRADOR}) con tres niveles de defensa.}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.49\textwidth}
+    \centering
+    \screenimg[0.98\linewidth]{minimizarInfoDocente.png}\\[2pt]
+    {\scriptsize (b) Vista acotada del \texttt{PROFESOR}: menú mínimo, actividad propia y \texttt{PDP-ALLOW} en \texttt{RES-SRV-ACAD}.}
+  \end{minipage}
+  \caption{Segregación de recursos por nivel de defensa y minimización de información para prevención de descubrimiento interno.}
+  \label{fig:resources-anti-insider}
+\end{figure*}
+
+\subsection{Motor de autorización y políticas}
 \label{sec:impl-motor}
 
-El motor PDP (\texttt{api/src/engine/pdpEngine.ts}) recibe \texttt{\{identidadId, recursoId, operacion, timestamp, contexto\}} y devuelve una decisión JSON estructurada con \texttt{decision} (\texttt{PERMITIDO}/\texttt{DENEGADO}), \texttt{reglaId}, \texttt{motivo} y traza capa por capa (\texttt{capas}). Dado que la capa~2 comprueba existencia en el catálogo y las capas~3--5 validan RBAC, ABAC, ACL y ReBAC en el servidor, conocer un identificador o URL nunca concede acceso (\texttt{P15} responde \texttt{RES-NOT-FOUND}). Toda evaluación agrega automáticamente un evento a la bitácora.
+El motor PDP (\texttt{api/src/engine/pdpEngine.ts}) recibe \texttt{\{identidadId, recursoId, operacion, timestamp, contexto\}} y devuelve una decisión JSON estructurada con \texttt{decision} (\texttt{PERMITIDO}/\texttt{DENEGADO}), \texttt{reglaId}, \texttt{motivo} y traza capa por capa (\texttt{capas}). Dado que la capa~2 comprueba existencia en el catálogo y las capas~3--5 validan RBAC, ABAC, ACL y ReBAC en el servidor, conocer un identificador o URL nunca concede acceso (\texttt{P15} responde \texttt{RES-NOT-FOUND}). Toda evaluación agrega automáticamente un evento a la bitácora. Las Figs.~\ref{fig:policies-view} y~\ref{fig:pdp-decisions} muestran la matriz de políticas vigente y dos decisiones reales del simulador PDP (\texttt{PERMITIDO} en \texttt{P01} y \texttt{DENEGADO} en \texttt{P04} por \texttt{ReBAC-02-UNASSIGNED}).
 
-\evidenciaPendiente{Motor de autorización}{Insertar capturas del simulador de solicitudes (RequestsPage) mostrando decisiones PERMITIDO y DENEGADO junto con la traza por capas del PDP.}
+\begin{figure*}[t]
+  \centering
+  \screenimg[0.86\textwidth]{politicas de autorizacion.png}
+  \caption{Módulo de políticas (\texttt{PoliciesPage}): matriz RBAC ($10 \times 5$) y reglas contextuales ABAC y ReBAC activas en servidor.}
+  \label{fig:policies-view}
+\end{figure*}
 
-\subsection{Autenticación y MFA}
+\begin{figure*}[t]
+  \centering
+  \begin{minipage}[t]{0.49\textwidth}
+    \centering
+    \screenimg[0.98\linewidth]{pdpPermitido.png}\\[2pt]
+    {\scriptsize (a) Decisión \texttt{PERMITIDO} (\texttt{P01}): estudiante en \texttt{RES-SRV-ACAD}, todas las capas aprobadas.}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.49\textwidth}
+    \centering
+    \screenimg[0.98\linewidth]{pdpDenegado.png}\\[2pt]
+    {\scriptsize (b) Decisión \texttt{DENEGADO} (\texttt{P04}): técnico en equipo ajeno bloqueado por \texttt{ReBAC-02-UNASSIGNED}.}
+  \end{minipage}
+  \caption{Evidencias del motor de autorización PDP (\texttt{RequestsPage}) con traza detallada por capas.}
+  \label{fig:pdp-decisions}
+\end{figure*}
+
+\subsection{Autenticación y MFA TOTP (RFC~6238)}
 \label{sec:impl-auth}
 
 La plataforma implementa una arquitectura híbrida que separa la \emph{autenticación} (verificación de credenciales y segundo factor) de la \emph{autorización} (evaluación PDP en cada petición):
-(1)~Cuando Easy Auth / Microsoft Entra ID está realmente habilitado en Azure App Service (\texttt{WEBSITE\_AUTH\_ENABLED=True}), el PEP lee la cabecera \texttt{x-ms-client-principal} inyectada por la plataforma (\texttt{/.auth/login/aad}); en caso contrario, cualquier cabecera enviada por el cliente se ignora para prevenir suplantación de identidad (\texttt{A03}).
-(2)~Dado que el tenant institucional BUAP de Entra ID devuelve \texttt{HTTP 401} ante registros de aplicación creados por estudiantes y la configuración de MFA exige privilegios administrativos de tenant o licencias P1/P2 de pago, el sistema incorpora también un flujo firmado en servidor con \texttt{HMAC-SHA256} (\texttt{/api/auth/login}) y reto MFA TOTP simulado (\texttt{482910}) para todos los perfiles privilegiados. Si un usuario omite o falla el código MFA, el servidor responde \texttt{HTTP 401} (\texttt{AUTH-MFA-FAILED}), niega el token y registra el intento. La Fig.~\ref{fig:auth-flow} resume el flujo completo.
+(1)~Cuando Easy Auth / Microsoft Entra ID está realmente habilitado en Azure App Service (\texttt{WEBSITE\_AUTH\_ENABLED=True}), el PEP lee la cabecera \texttt{x-ms-client-principal} inyectada por la plataforma (\texttt{/.auth/login/aad}); en caso contrario, cualquier cabecera enviada por el cliente se ignora para prevenir suplantación (\texttt{A03}).
+(2)~Para superar el bloqueo \texttt{HTTP 401} del tenant institucional BUAP sobre registros estudiantiles sin depender de códigos fijos, se implementó \textbf{TOTP real conforme a RFC~6238} (\texttt{api/src/utils/totp.ts}, HMAC-SHA1, 6 dígitos, ventana de 30\,s, comparación en tiempo constante y protección \emph{anti-replay}), combinado con tokens de sesión firmados \texttt{HMAC-SHA256}, reto separado \texttt{challengeToken} y límite contra fuerza bruta (\texttt{HTTP 429}). En el primer inicio de sesión de un perfil con MFA habilitado (\texttt{ADMINISTRADOR}, \texttt{PROFESOR}, \texttt{TECNICO}, \texttt{AUDITOR}), el servidor despliega una sola vez un código QR estándar (\texttt{otpauth://totp/...}) y clave manual Base32 para vincular Microsoft Authenticator, Google Authenticator o Authy; en accesos posteriores el secreto jamás vuelve a mostrarse. El formulario de login inicia completamente vacío sin exponer contraseñas ni directorios públicos (\texttt{GET /api/auth/profiles} deshabilitado con \texttt{404}) y la carga inicial consulta \texttt{GET /api/auth/session} evitando errores \texttt{401} en consola. Las Figs.~\ref{fig:auth-flow} y~\ref{fig:login-totp} documentan el flujo y su ejecución en producción.
 
 \begin{figure}[H]
   \centering
@@ -445,8 +488,8 @@ La plataforma implementa una arquitectura híbrida que separa la \emph{autentica
   ]
     \node[box] (u) {Usuario / Navegador\\(\texttt{LoginPage})};
     \node[box, right=0.8cm of u] (idp) {Endpoint Auth\\(\texttt{/api/auth/login}\\o Entra ID)};
-    \node[dec, below=0.55cm of idp] (mfa) {¿Cuenta activa?\\+ ¿MFA válido?};
-    \node[box, left=0.8cm of mfa] (deny) {\texttt{HTTP 401/403}\\Sin token\\+ Auditoría};
+    \node[dec, below=0.55cm of idp] (mfa) {¿Cuenta activa?\\+ ¿TOTP RFC~6238?};
+    \node[box, left=0.8cm of mfa] (deny) {\texttt{HTTP 401/403/429}\\Sin token\\+ Auditoría};
     \node[box, below=0.55cm of mfa] (tok) {Token firmado\\(\texttt{HMAC-SHA256})};
     \node[dec, left=0.8cm of tok] (pep) {PEP/PDP Servidor\\(\texttt{/api/*})\\RBAC+ABAC+ReBAC};
 
@@ -456,18 +499,32 @@ La plataforma implementa una arquitectura híbrida que separa la \emph{autentica
     \draw[arr] (mfa) -- node[right, font=\tiny]{Sí} (tok);
     \draw[arr] (tok) -- node[above, font=\tiny]{Bearer} (pep);
   \end{tikzpicture}
-  \caption{Flujo de autenticación, verificación MFA simulada / Entra ID y control PEP/PDP en servidor.}
+  \caption{Flujo de autenticación, verificación TOTP RFC~6238 / Entra ID y control PEP/PDP en servidor.}
   \label{fig:auth-flow}
 \end{figure}
 
-\noindent\textbf{Factores adicionales y propuesta técnica de MFA para producción:} Un esquema MFA robusto combina al menos dos categorías independientes: \emph{conocimiento} (contraseña o PIN), \emph{posesión} (aplicaciones TOTP, Microsoft Authenticator con coincidencia numérica, llaves FIDO2/Passkey o tokens físicos OATH) e \emph{inherencia} (biometría mediante Windows Hello for Business o passkeys de dispositivo). En un tenant institucional con Entra ID P1, las políticas de \emph{Conditional Access} deben exigir MFA resistente a phishing (FIDO2 o Authenticator) para los grupos \texttt{ADMINISTRADOR}, \texttt{PROFESOR}, \texttt{TECNICO} y \texttt{AUDITOR}, junto con tokens JWT OAuth~2.0 / OIDC de corta duración validados en servidor.
+\begin{figure*}[t]
+  \centering
+  \begin{minipage}[t]{0.49\textwidth}
+    \centering
+    \screenimg[0.98\linewidth]{pantalla login nueva.png}\\[2pt]
+    {\scriptsize (a) Login endurecido sin credenciales prellenadas ni enumeración de cuentas.}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.49\textwidth}
+    \centering
+    \screenimg[0.98\linewidth]{configuracionTOTP.png}\\[2pt]
+    {\scriptsize (b) Vinculación inicial TOTP RFC~6238 con QR SVG estándar y clave Base32.}
+  \end{minipage}
+  \caption{Evidencia del inicio de sesión endurecido y enrolamiento real de segundo factor TOTP (RFC~6238).}
+  \label{fig:login-totp}
+\end{figure*}
 
-\evidenciaPendiente{Autenticación y reto MFA}{Insertar capturas de \texttt{LoginPage} mostrando el reto MFA (\texttt{482910}) para perfiles privilegiados y el rechazo \texttt{HTTP 401} ante un código inválido.}
+\noindent\textbf{Factores adicionales y propuesta técnica de MFA para producción:} Un esquema MFA robusto combina al menos dos categorías independientes: \emph{conocimiento} (contraseña o PIN), \emph{posesión} (aplicaciones TOTP RFC~6238, Microsoft Authenticator con coincidencia numérica o llaves FIDO2/Passkey) e \emph{inherencia} (biometría mediante Windows Hello for Business). En un tenant institucional con Entra ID~P1, las políticas de \emph{Conditional Access} deben exigir MFA resistente a phishing (FIDO2 o Authenticator) para \texttt{ADMINISTRADOR}, \texttt{PROFESOR}, \texttt{TECNICO} y \texttt{AUDITOR}, junto con tokens JWT OAuth~2.0 / OIDC de corta duración.
 
 \subsection{Simulación IoT}
 \label{sec:impl-iot}
 
-Se modelaron tres dispositivos de laboratorio en la VLAN~40 dentro de \texttt{api/src/store/seedData.ts}, administrados desde \texttt{IotPage.tsx} (Tabla~\ref{tab:iot}). Las cinco pruebas obligatorias se implementaron y verificaron en \texttt{api/src/tests/security.test.ts}: (1)~profesor autorizado abre \texttt{IOT-LOCK-01} (\texttt{PERMITIDO}); (2)~estudiante sin permisos intenta \texttt{ACTIVAR\_DISPOSITIVO} (\texttt{DENEGADO}); (3)~dispositivo deshabilitado intenta operar (\texttt{ABAC-04-DEV-DISABLED}); (4)~administrador modifica permisos del dispositivo (\texttt{IOT-ADMIN-ALLOW}); y (5)~todo intento no autorizado queda registrado en la bitácora.
+Se modelaron tres dispositivos de laboratorio en la VLAN~40 dentro de \texttt{api/src/store/seedData.ts}, administrados desde \texttt{IotPage.tsx} (Tabla~\ref{tab:iot}). Las cinco pruebas obligatorias se implementaron y verificaron en \texttt{api/src/tests/security.test.ts}: (1)~profesor autorizado abre \texttt{IOT-LOCK-01} (\texttt{PERMITIDO}); (2)~estudiante sin permisos intenta \texttt{ACTIVAR\_DISPOSITIVO} (\texttt{DENEGADO}); (3)~dispositivo deshabilitado intenta operar (\texttt{ABAC-04-DEV-DISABLED}); (4)~administrador modifica permisos del dispositivo (\texttt{IOT-ADMIN-ALLOW}); y (5)~todo intento no autorizado queda registrado en la bitácora. Adicionalmente, el endpoint \texttt{GET /api/iot} restringe la visibilidad por rol (\texttt{403} a \texttt{ESTUDIANTE} y ocultamiento del sensor del rack \texttt{IOT-SENS-01} al \texttt{PROFESOR}). La Fig.~\ref{fig:iot-tests} evidencia el contraste entre una operación autorizada (\texttt{P09}) y una bloqueada por política IoT.
 
 \begin{table}[H]
   \centering
@@ -485,16 +542,31 @@ Se modelaron tres dispositivos de laboratorio en la VLAN~40 dentro de \texttt{ap
   \end{tabularx}
 \end{table}
 
-\evidenciaPendiente{Simulación IoT}{Insertar capturas de IotPage mostrando los tres dispositivos simulados, los permisos por rol y el resultado de las cinco pruebas obligatorias.}
+\begin{figure*}[t]
+  \centering
+  \begin{minipage}[t]{0.49\textwidth}
+    \centering
+    \screenimg[0.98\linewidth]{IoTfuncionandoAutorizado.png}\\[2pt]
+    {\scriptsize (a) Operación autorizada (\texttt{P09}): profesor abre \texttt{IOT-LOCK-01} (\texttt{IOT-ALLOW}).}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.49\textwidth}
+    \centering
+    \screenimg[0.98\linewidth]{IoTfuncionandoNoAutorizado.png}\\[2pt]
+    {\scriptsize (b) Operación denegada: estudiante intenta activar cerradura (\texttt{IOT-POLICY-DENY}).}
+  \end{minipage}
+  \caption{Evidencias de la simulación de dispositivos IoT en VLAN~40 (\texttt{IotPage}).}
+  \label{fig:iot-tests}
+\end{figure*}
 
 \subsection{Segmentación de red y reglas ACL}
 \label{sec:impl-red}
 
-La red del laboratorio se divide en cinco segmentos lógicos: \textbf{VLAN~10} (Administración, \texttt{10.10.0.0/24}), \textbf{VLAN~20} (Profesores, \texttt{10.20.0.0/24}), \textbf{VLAN~30} (Estudiantes, \texttt{10.30.0.0/24}), \textbf{VLAN~40} (IoT, \texttt{10.40.0.0/24}) y \textbf{VLAN~50} (Servidores, \texttt{10.50.0.0/24}). Nueve reglas ACL priorizadas (\texttt{ACL-01} a \texttt{ACL-08} más \texttt{ACL-DEFAULT}) aseguran el aislamiento (Fig.~\ref{fig:network}): estudiantes (\texttt{ACL-01}) y dispositivos IoT (\texttt{ACL-02}) no pueden conectar con VLAN~10; estudiantes tienen bloqueados los puertos administrativos 22/3389/8443 en VLAN~50 (\texttt{ACL-03}) pero pueden usar HTTPS~443 (\texttt{ACL-05}); profesores acceden a servicios académicos en VLAN~50 (\texttt{ACL-04}); IoT envía telemetría cifrada en 8883/443 (\texttt{ACL-07}); administradores gestionan segmentos autorizados (\texttt{ACL-06}); un canal cifrado estrictamente acotado (\texttt{ACL-08}, solo TCP~443/5985) permite mantenimiento técnico desde VLAN~50 hacia estaciones de laboratorio en VLAN~30 sin abrir VLAN~10, VLAN~20 ni puertos arbitrarios; y el tráfico no contemplado cae en \texttt{ACL-DEFAULT} (\texttt{DENEGAR}).
+La red del laboratorio se divide en cinco segmentos lógicos: \textbf{VLAN~10} (Administración, \texttt{10.10.0.0/24}), \textbf{VLAN~20} (Profesores, \texttt{10.20.0.0/24}), \textbf{VLAN~30} (Estudiantes, \texttt{10.30.0.0/24}), \textbf{VLAN~40} (IoT, \texttt{10.40.0.0/24}) y \textbf{VLAN~50} (Servidores, \texttt{10.50.0.0/24}). Nueve reglas ACL priorizadas (\texttt{ACL-01} a \texttt{ACL-08} más \texttt{ACL-DEFAULT}) aseguran el aislamiento (Figs.~\ref{fig:network} y~\ref{fig:network-acl}): estudiantes (\texttt{ACL-01}) y dispositivos IoT (\texttt{ACL-02}) no pueden conectar con VLAN~10; estudiantes tienen bloqueados los puertos administrativos 22/3389/8443 en VLAN~50 (\texttt{ACL-03}) pero pueden usar HTTPS~443 (\texttt{ACL-05}); profesores acceden y gestionan sus servicios académicos en VLAN~50 vía HTTPS (\texttt{ACL-04}); IoT envía telemetría cifrada en 8883/443 (\texttt{ACL-07}); administradores gestionan segmentos autorizados (\texttt{ACL-06}); un canal cifrado acotado (\texttt{ACL-08}, solo TCP~443/5985) permite mantenimiento técnico desde VLAN~50 hacia VLAN~30 sin abrir VLAN~10 ni VLAN~20; y todo tráfico no contemplado cae en \texttt{ACL-DEFAULT} (\texttt{DENEGAR}). La consulta de topología (\texttt{/api/network}) se restringe a \texttt{ADMINISTRADOR}, \texttt{AUDITOR} y \texttt{TECNICO} (ocultando VLAN~10 a este último).
 
 \begin{figure}[H]
   \centering
   \begin{tikzpicture}[
+    scale=0.84, transform shape,
     vlan/.style={rectangle, rounded corners=3pt, draw=black!75, fill=black!4, align=center, font=\scriptsize, minimum width=2.25cm, minimum height=0.65cm},
     ok/.style={-{Stealth[length=2mm]}, semithick, green!45!black},
     blk/.style={-{Stealth[length=2mm]}, semithick, dashed, red!70!black}
@@ -516,14 +588,33 @@ La red del laboratorio se divide en cinco segmentos lógicos: \textbf{VLAN~10} (
   \label{fig:network}
 \end{figure}
 
-\evidenciaPendiente{Red y reglas ACL}{Insertar capturas de NetworkPage mostrando las VLAN 10--50 con dispositivos por segmento, las nueve reglas ACL y simulaciones permitidas y denegadas (P08, P10, ACL-06, ACL-08).}
+\begin{figure*}[t]
+  \centering
+  \begin{minipage}[t]{0.49\textwidth}
+    \centering
+    \screenimg[0.98\linewidth]{redACLdenegada.png}\\[2pt]
+    {\scriptsize (a) Segmentos VLAN 10--50 y simulación \texttt{P08} bloqueada por \texttt{ACL-01}.}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.49\textwidth}
+    \centering
+    \screenimg[0.98\linewidth]{tablasACL.png}\\[2pt]
+    {\scriptsize (b) Tabla completa de las nueve reglas ACL ordenadas por prioridad (\texttt{ACL-01} a \texttt{ACL-DEFAULT}).}
+  \end{minipage}
+  \caption{Evidencias del módulo de segmentación de red y simulador ACL (\texttt{NetworkPage}).}
+  \label{fig:network-acl}
+\end{figure*}
 
 \subsection{Módulo de auditoría}
 \label{sec:impl-auditoria}
 
-Cada evento de seguridad registra \texttt{id}, \texttt{timestamp}, \texttt{identidad}, \texttt{rol}, \texttt{recurso}, \texttt{operacion}, \texttt{resultado}, \texttt{motivo}, \texttt{reglaId} y \texttt{tipoEvento} en las ocho categorías obligatorias ({\footnotesize\texttt{INICIO\_SESION}, \texttt{CIERRE\_SESION}, \texttt{ACCESO\_PERMITIDO}, \texttt{ACCESO\_DENEGADO}, \texttt{MODIFICACION\_ROLES}, \texttt{MODIFICACION\_POLITICAS}, \texttt{MODIFICACION\_DISPOSITIVOS} e \texttt{INTENTO\_ADMIN\_NO\_AUTORIZADO}}). \texttt{AuditPage.tsx} ofrece filtros por usuario, rol, fecha, recurso, resultado y tipo de evento, además de exportación JSON/CSV (\texttt{RF12}). La inmutabilidad se aplica en \texttt{router.ts}: cualquier \texttt{DELETE}, \texttt{PUT} o \texttt{PATCH} sobre \texttt{/api/audit} devuelve \texttt{HTTP 403} (\texttt{AUDIT-IMMUTABLE}) incluso para \texttt{AUDITOR} y \texttt{ADMINISTRADOR}, registrando el intento de manipulación.
+Cada evento de seguridad registra \texttt{id}, \texttt{timestamp}, \texttt{identidad}, \texttt{rol}, \texttt{recurso}, \texttt{operacion}, \texttt{resultado}, \texttt{motivo}, \texttt{reglaId} y \texttt{tipoEvento} en las ocho categorías obligatorias ({\footnotesize\texttt{INICIO\_SESION}, \texttt{CIERRE\_SESION}, \texttt{ACCESO\_PERMITIDO}, \texttt{ACCESO\_DENEGADO}, \texttt{MODIFICACION\_ROLES}, \texttt{MODIFICACION\_POLITICAS}, \texttt{MODIFICACION\_DISPOSITIVOS} e \texttt{INTENTO\_ADMIN\_NO\_AUTORIZADO}}). \texttt{AuditPage.tsx} ofrece filtros combinables por usuario, rol, fecha, recurso, resultado y tipo de evento, además de exportación JSON/CSV (\texttt{RF12}). La inmutabilidad se aplica en \texttt{router.ts}: cualquier \texttt{DELETE}, \texttt{PUT} o \texttt{PATCH} sobre \texttt{/api/audit} devuelve \texttt{HTTP 403} (\texttt{AUDIT-IMMUTABLE}) incluso para \texttt{AUDITOR} y \texttt{ADMINISTRADOR}, anexando el intento a la bitácora (Fig.~\ref{fig:audit-module}).
 
-\evidenciaPendiente{Módulo de auditoría}{Insertar capturas de la tabla filtrada de auditoría, el reporte exportado y la prueba de bloqueo DELETE /api/audit (P06).}
+\begin{figure*}[t]
+  \centering
+  \screenimg[0.86\textwidth]{pantallaAuditoria.png}
+  \caption{Módulo de auditoría inmutable (\texttt{AuditPage}): filtros combinables, exportación JSON/CSV y bloqueo real \texttt{HTTP 403 AUDIT-IMMUTABLE} (\texttt{P06}) registrado como \texttt{AUD-0016}.}
+  \label{fig:audit-module}
+\end{figure*}
 
 % ============================================================================
 % 5. PRUEBAS Y RESULTADOS
@@ -531,7 +622,7 @@ Cada evento de seguridad registra \texttt{id}, \texttt{timestamp}, \texttt{ident
 \section{Plan de Pruebas y Resultados}
 \label{sec:pruebas}
 
-Los quince casos de prueba obligatorios (\texttt{P01--P15}) fueron automatizados en \texttt{api/src/engine/securityTests.ts}, ejecutados mediante Vitest (\texttt{api/src/tests/security.test.ts}) y expuestos en el Panel principal (\texttt{/api/tests}, \texttt{RF11}). Todas las pruebas se ejecutaron exclusivamente sobre cuentas ficticias y dispositivos simulados creados por el equipo, logrando 15/15 resultados satisfactorios (Tabla~\ref{tab:tests}).
+Los quince casos de prueba obligatorios (\texttt{P01--P15}) fueron automatizados en \texttt{api/src/engine/securityTests.ts}, ampliados a 17 pruebas integrales en Vitest (\texttt{api/src/tests/security.test.ts}, cubriendo además TOTP RFC~6238, recursos docentes y prevención de descubrimiento interno) y expuestos en el Panel principal para \texttt{ADMINISTRADOR} y \texttt{AUDITOR} (\texttt{/api/tests}, \texttt{RF11}). Todas las pruebas se ejecutaron sobre cuentas ficticias y dispositivos simulados logrando \textbf{15/15 resultados satisfactorios} (Tabla~\ref{tab:tests} y Fig.~\ref{fig:tests-results}), con reportes exportados en \texttt{figuras/reporte\_pruebas\_P01\_P15.json} y \texttt{.csv}.
 
 \begin{table*}[t]
   \centering
@@ -562,7 +653,12 @@ Los quince casos de prueba obligatorios (\texttt{P01--P15}) fueron automatizados
   \end{tabularx}
 \end{table*}
 
-\evidenciaPendiente{Resultados de la suite de pruebas}{Insertar captura de DashboardPage mostrando los 15/15 casos de prueba aprobados (P01--P15) y los controles de exportación JSON/CSV.}
+\begin{figure*}[t]
+  \centering
+  \screenimg[0.88\textwidth]{resultados15pruebas.png}
+  \caption{Ejecución en vivo de la suite de 15 pruebas obligatorias (\texttt{P01--P15}, 15/15 aprobadas) en \texttt{DashboardPage} con botones de re-ejecución y exportación JSON/CSV.}
+  \label{fig:tests-results}
+\end{figure*}
 
 % ============================================================================
 % 6. DESPLIEGUE EN AZURE
@@ -574,14 +670,46 @@ Los quince casos de prueba obligatorios (\texttt{P01--P15}) fueron automatizados
 (1)~\texttt{Microsoft.Web/staticSites} (\texttt{SupportsLocation}, sujeto a políticas \texttt{Indexed}) únicamente opera en \texttt{Central US}, \texttt{East US 2}, \texttt{West US 2}, \texttt{West Europe} y \texttt{East Asia};
 (2)~la política de sistema \texttt{sys.regionrestriction} (definición integrada \texttt{b86dabb9-b578-4d7b-b842-3b45e95769a1}, \textit{Allowed resource deployment regions}, \texttt{assignmentType: System}, \texttt{mode: Indexed}, \texttt{effect: deny}, sin exenciones) limita los despliegues exclusivamente a \texttt{eastus}, \texttt{mexicocentral}, \texttt{germanywestcentral}, \texttt{chilecentral} y \texttt{norwayeast} \citep{microsoft_azure_policy}. Al ser vacía la intersección ($\emptyset$) y no poder modificarse una política \texttt{System}, Static Web Apps falla de manera determinista con \texttt{RequestDisallowedByPolicy}.
 
-\noindent\textbf{Despliegue en App Service Linux Básico \texttt{B1} (estabilidad y disponibilidad):} Tras confirmar el bloqueo \texttt{RequestDisallowedByPolicy} sobre Static Web Apps, la plataforma se desplegó en \textbf{Azure App Service sobre Linux (\texttt{NODE:22-lts})} en una región permitida (\texttt{eastus}) \citep{microsoft_app_service}. Si bien inicialmente se evaluó el plan Gratuito \texttt{F1}, el App Service Plan (\texttt{asp-cyas-free}) se opera en el plan \textbf{Básico \texttt{B1}}---cubierto dentro de los beneficios de la suscripción \textit{Azure for Students} sin cambiar a pago por uso---con el propósito de eliminar la cuota de 60\,min/día de CPU de \texttt{F1}, habilitar \textit{Always On} y mejorar la estabilidad y disponibilidad durante las pruebas y la presentación final. Un servidor unificado Node.js~22 (\texttt{api/src/server.ts}) sirve tanto el frontend React compilado como las rutas \texttt{/api/*} bajo un mismo origen, aplicando tráfico exclusivamente HTTPS, versión mínima TLS~1.3 en el sitio y en el endpoint SCM (rechazando TLS~1.2), FTPS deshabilitado, cabeceras HTTP de seguridad (CSP, HSTS, \texttt{X-Frame-Options: DENY}, \texttt{nosniff}, \texttt{Cache-Control: no-store}) y secretos de ejecución (\texttt{SESSION\_SIGNING\_SECRET}, \texttt{PASSWORD\_HASH\_SALT}, \texttt{STRICT\_SECRETS=true}) en App Settings. El flujo DevSecOps (\texttt{.github/workflows/azure-app-service.yml}) ejecuta validaciones de compilación, Vitest (\texttt{P01--P15}), ESLint SAST, Trivy, \texttt{npm audit} y Gitleaks antes de desplegar mediante \texttt{Azure/webapps-deploy} con \texttt{AZURE\_WEBAPP\_PUBLISH\_PROFILE}.
+\noindent\textbf{Despliegue endurecido en Azure App Service Linux:} Tras confirmar el bloqueo sobre Static Web Apps, la plataforma se desplegó en \textbf{Azure App Service sobre Linux (\texttt{NODE:22-lts})} en la región permitida \texttt{eastus} \citep{microsoft_app_service}, dentro del beneficio de \textit{Azure for Students} sin cambiar a pago por uso. Un servidor unificado Node.js~22 (\texttt{api/src/server.ts}) sirve el frontend React compilado y la API \texttt{/api/*} bajo un mismo origen, aplicando \texttt{httpsOnly=true}, versión mínima \texttt{TLS~1.3} en el sitio y en el endpoint SCM (rechazando TLS~1.2), FTPS deshabilitado, cabeceras HTTP de seguridad (CSP, HSTS, \texttt{X-Frame-Options: DENY}, \texttt{nosniff}, \texttt{Cache-Control: no-store}) y secretos de ejecución (\texttt{SESSION\_SIGNING\_SECRET}, \texttt{PASSWORD\_HASH\_SALT}, \texttt{STRICT\_SECRETS=true}) en App Settings. El flujo DevSecOps (\texttt{.github/workflows/azure-app-service.yml}) ejecuta seis compuertas automatizadas---compilación y Vitest, ESLint SAST, Trivy, \texttt{npm audit}, Gitleaks y despliegue por \texttt{AZURE\_WEBAPP\_PUBLISH\_PROFILE}---todas verificadas en verde (Fig.~\ref{fig:azure-deploy}).
 
-\noindent\textbf{Instancia en vivo (Básico \texttt{B1}) y aprovisionamiento reproducible:} La aplicación opera públicamente en \url{https://app-cyas-plataforma-buap26.azurewebsites.net} (verificación de salud: \url{https://app-cyas-plataforma-buap26.azurewebsites.net/api/health}), desplegada mediante GitHub Actions. Además, los scripts multiplataforma en Bash y PowerShell (\texttt{scripts/azure-provision-and-deploy.sh}, \texttt{.ps1} y \texttt{scripts/local-deploy.sh}, \texttt{.ps1}) automatizan la nomenclatura Cloud Adoption Framework (\texttt{rg-}, \texttt{asp-}, \texttt{app-}), validación de regiones permitidas, etiquetado FinOps, TLS~1.3 (sitio y SCM), Identidad Administrada y verificación HTTP en vivo.
+\begin{figure*}[t]
+  \centering
+  \begin{minipage}[t]{0.49\textwidth}
+    \centering
+    \screenimg[0.98\linewidth]{httpsEnInternet.png}\\[2pt]
+    {\scriptsize (a) Instancia pública en vivo bajo HTTPS y certificado TLS válido (\texttt{Microsoft TLS G2 RSA CA}).}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.49\textwidth}
+    \centering
+    \screenimg[0.98\linewidth]{ghActions.png}\\[2pt]
+    {\scriptsize (b) Pipeline GitHub Actions CI/CD \& DevSecOps con los seis controles en verde.}
+  \end{minipage}
+  \caption{Evidencias del despliegue público con TLS y automatización CI/CD DevSecOps en GitHub Actions.}
+  \label{fig:azure-deploy}
+\end{figure*}
+
+\noindent\textbf{Instancia en vivo y aprovisionamiento reproducible:} La aplicación opera públicamente en \url{https://app-cyas-plataforma-buap26.azurewebsites.net} (salud: \url{https://app-cyas-plataforma-buap26.azurewebsites.net/api/health}). Los scripts multiplataforma en Bash y PowerShell (\texttt{scripts/azure-provision-and-deploy.sh}, \texttt{.ps1} y \texttt{scripts/local-deploy.sh}, \texttt{.ps1}) automatizan nomenclatura Cloud Adoption Framework (\texttt{rg-}, \texttt{asp-}, \texttt{app-}), validación regional, etiquetado FinOps, TLS~1.3, Identidad Administrada y verificación HTTP en vivo (Fig.~\ref{fig:azure-resources-cli}).
+
+\begin{figure*}[t]
+  \centering
+  \begin{minipage}[t]{0.49\textwidth}
+    \centering
+    \screenimg[0.98\linewidth]{ResourceGroup.png}\\[2pt]
+    {\scriptsize (a) Grupo de recursos \texttt{rg-cyas-buap} en Azure Portal (\texttt{East US}).}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.49\textwidth}
+    \centering
+    \screenimg[0.98\linewidth]{RactivosPb1EndTLS.png}\\[2pt]
+    {\scriptsize (b) Auditoría CLI: \texttt{Running}, \texttt{HttpsOnly: True}, \texttt{MinTLS/ScmMinTLS: 1.3} y FTPS deshabilitado.}
+  \end{minipage}
+  \caption{Evidencias de los recursos activos en Azure Portal y verificación de endurecimiento vía Azure CLI.}
+  \label{fig:azure-resources-cli}
+\end{figure*}
 
 \subsection{Gobernanza IAM, recursos activos y control de costos (Parte~12)}
 \label{sec:azure-iam}
 
-Todos los recursos en la nube residen exclusivamente en la suscripción \textit{Azure for Students} dentro del grupo de recursos \texttt{rg-cyas-buap} (\texttt{eastus}), sin cambiar a un plan de pago por uso ni registrar un método de pago. La Tabla~\ref{tab:azure-iam} sintetiza el inventario de los tres recursos activos y el modelo de gobernanza IAM bajo principio de mínimo privilegio, verificable mediante \texttt{az role assignment list --resource-group rg-cyas-buap --include-inherited} y en el Portal de Azure (\textit{Access control (IAM)}). No se aprovisionaron bases de datos, máquinas virtuales ni complementos facturables adicionales, y se consulta \textit{Cost Management (Cost analysis)} para comprobar que el consumo permanece estrictamente acotado al crédito estudiantil.
+Todos los recursos en la nube residen exclusivamente en la suscripción \textit{Azure for Students} dentro del grupo de recursos \texttt{rg-cyas-buap} (\texttt{eastus}), sin cambiar a pago por uso ni registrar tarjeta bancaria. La Tabla~\ref{tab:azure-iam} y la Fig.~\ref{fig:azure-iam-cost} documentan el inventario de recursos, la auditoría sanitizada de asignaciones IAM (\texttt{az role assignment list --resource-group rg-cyas-buap --include-inherited}) y el panel de \textit{Cost Management}, el cual confirma un consumo real acumulado de tan solo \textbf{\$0.01\,USD} en diciembre de 2026 (con \$0.00 en transferencia de red y sin bases de datos, máquinas virtuales ni complementos facturables).
 
 \begin{table}[H]
   \centering
@@ -594,31 +722,42 @@ Todos los recursos en la nube residen exclusivamente en la suscripción \textit{
     \textbf{Recurso / Principal} & \textbf{Alcance / SKU} & \textbf{Rol y justificación de mínimo privilegio} \\
     \midrule
     \texttt{rg-cyas-buap} & \texttt{eastus} (RG) & Contenedor del proyecto con etiquetas CAF FinOps; aísla el alcance respecto a la suscripción. \\
-    \texttt{asp-cyas-free} & Linux Básico \texttt{B1} & Plan bajo \textit{Azure for Students} para mayor estabilidad, disponibilidad y \textit{Always On}. \\
+    \texttt{asp-cyas-buap-f1} / \texttt{asp-cyas-free} & Linux (\textit{Students}) & Plan de hospedaje bajo \textit{Azure for Students} con costo acumulado verificado de \$0.01\,USD. \\
     \texttt{app-cyas-plataforma-buap26} & \texttt{NODE:22-lts} & Host unificado SPA+API con HTTPS, TLS~1.3 (sitio/SCM), FTPS deshabilitado e Identidad Administrada. \\
     \midrule
-    Titular de la suscripción & \texttt{rg-cyas-buap} & Administración del ciclo de vida del grupo de recursos (verificar asignación exacta en IAM). \\
+    Titular de la suscripción & \texttt{rg-cyas-buap} & Administración del ciclo de vida del grupo de recursos (Fig.~\ref{fig:azure-iam-cost}a). \\
     Integrantes (si acceden al portal) & \texttt{rg-cyas-buap} & Solo \texttt{Reader} o \texttt{Website Contributor}; evitar \texttt{Owner} amplio por comodidad. \\
-    GitHub Actions CI/CD & Solo Web App & Secreto acotado \texttt{AZURE\_WEBAPP\_PUBLISH\_PROFILE}; sin permisos sobre IAM ni facturación. \\
+    GitHub Actions CI/CD & Solo Web App & Secreto acotado \texttt{AZURE\_WEBAPP\_\allowbreak PUBLISH\_PROFILE}; sin permisos sobre IAM ni facturación. \\
     \bottomrule
   \end{tabularx}
 \end{table}
+
+\begin{figure*}[t]
+  \centering
+  \begin{minipage}[t]{0.49\textwidth}
+    \centering
+    \screenimg[0.98\linewidth]{asignacionesIAMrgCYASbuap.png}\\[2pt]
+    {\scriptsize (a) Asignaciones IAM sanitizadas sobre \texttt{rg-cyas-buap} y nombres de App Settings sin secretos.}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.49\textwidth}
+    \centering
+    \screenimg[0.98\linewidth]{analisis costos.png}\\[2pt]
+    {\scriptsize (b) \textit{Cost Management} de \texttt{rg-cyas-buap}: costo acumulado real de \$0.01\,USD (\textit{Azure for Students}).}
+  \end{minipage}
+  \caption{Evidencias de gobernanza IAM (Parte~12) y análisis de costos en Microsoft Azure.}
+  \label{fig:azure-iam-cost}
+\end{figure*}
 
 \noindent\textbf{Por qué Azure RBAC no sustituye los permisos internos de la aplicación:} Azure RBAC gobierna el \emph{plano de control} (quién puede crear, reiniciar, configurar App Settings o eliminar \texttt{app-cyas-plataforma-buap26} en Azure Resource Manager), mientras que el motor PEP/PDP interno gobierna el \emph{plano de datos/aplicación} (identidades universitarias, reglas RBAC/ABAC/ReBAC, dispositivos IoT, ACLs entre VLANs y bitácora inmutable). Un integrante con rol \texttt{Reader} en Azure no obtiene automáticamente privilegios administrativos dentro de la aplicación, y un \texttt{ESTUDIANTE} autenticado en la plataforma jamás debe tener permisos sobre la infraestructura en Azure.
 
 \subsection{Evaluación y protocolo de limpieza del entorno (Parte~13)}
 \label{sec:azure-limpieza}
 
-Antes y después de la demostración final, el equipo aplica un protocolo controlado de siete pasos documentado en \texttt{docs/GUIA\_AZURE\_DESPLIEGUE\_Y\_CONFIGURACION.md}:
-(1)~\emph{Consulta de inventario:} listar todos los recursos activos mediante \texttt{az resource list --resource-group rg-cyas-buap -o table};
-(2)~\emph{Recursos conservados para evaluación:} mantener exclusivamente \texttt{rg-cyas-buap}, \texttt{asp-cyas-free} (Básico \texttt{B1}) y \texttt{app-cyas-plataforma-buap26} activos hasta concluir la calificación con el profesor;
-(3)~\emph{Recursos temporales o innecesarios:} confirmar que no existen bases de datos, máquinas virtuales, Static Web Apps ni grupos de prueba remanentes;
-(4)~\emph{Limpieza controlada post-evaluación:} únicamente tras la autorización del docente, reducir \texttt{asp-cyas-free} a \texttt{F1} (si se desea conservar la URL temporalmente sin consumo) o eliminar exclusivamente el grupo de recursos del proyecto (\texttt{az group delete --name rg-cyas-buap --yes --no-wait}) y verificar su ausencia con \texttt{az group exists --name rg-cyas-buap}, \textbf{sin cancelar ni eliminar jamás la suscripción \textit{Azure for Students}};
-(5)~\emph{Verificación de costos:} revisar nuevamente \textit{Cost Management} para constatar ausencia de servicios activos facturables;
-(6)~\emph{Registro de acciones:} documentar la fecha de limpieza y capturar el estado final en el portal; y
-(7)~\emph{Conservación de entregables:} resguardar previamente el repositorio GitHub (\texttt{SaxorRust/ProyectoFinalCyAS}), scripts, exportaciones JSON/CSV y todas las evidencias del reporte.
-
-\evidenciaPendiente{Despliegue, hallazgo regional, IAM, costos y limpieza}{Insertar capturas sanitizadas de: (1)~salida de Azure CLI para \texttt{sys.regionrestriction} y ejecución en verde de GitHub Actions; (2)~recurso Azure App Service Básico (\texttt{B1}) y URL pública en un navegador externo; (3)~panel \textit{Access control (IAM)} de \texttt{rg-cyas-buap} (completando los nombres exactos de integrantes en la Tabla~\ref{tab:azure-iam}); (4)~vista de \textit{Cost Management}; y (5)~confirmación de limpieza posterior a la evaluación (solo tras autorización del docente).}
+Dado que la plataforma permanece desplegada y operativa para la demostración en clase frente al docente, la eliminación final de recursos (Evidencia~19) se pospone intencionalmente hasta concluir la evaluación. El equipo cuenta con el protocolo controlado documentado en \texttt{docs/GUIA\_AZURE\_DESPLIEGUE\_Y\_CONFIGURACION.md}:
+(1)~auditar el inventario activo en \texttt{rg-cyas-buap} (incluyendo retirar planes App Service excedentes como \texttt{asp-cyas-free} o \texttt{asp-cyas-buap-f1} que no estén vinculados);
+(2)~mantener activa la URL pública \url{https://app-cyas-plataforma-buap26.azurewebsites.net} únicamente durante la evaluación;
+(3)~una vez autorizada la baja por el profesor, eliminar exclusivamente el grupo de recursos del proyecto (\texttt{az group delete --name rg-cyas-buap --yes --no-wait}) y confirmar su remoción mediante \texttt{az group exists --name rg-cyas-buap}, \textbf{sin cancelar jamás la suscripción \textit{Azure for Students}};
+(4)~verificar nuevamente \textit{Cost Management} y resguardar el repositorio GitHub (\texttt{SaxorRust/ProyectoFinalCyAS}), scripts y exportaciones JSON/CSV.
 
 % ============================================================================
 % 7. ANÁLISIS DE SEGURIDAD Y LIMITACIONES
@@ -638,21 +777,21 @@ Siguiendo el Azure Cloud Adoption Framework para gestión de identidades y acces
     \textbf{Principio} & \textbf{Implementado / Simulado} & \textbf{Endurecimiento en producción} \\
     \midrule
     Denegar por defecto & Implementado en PDP y motor ACL. & Añadir Azure Firewall y NSGs. \\
-    Mínimo privilegio & Implementado en 5 roles + Azure IAM. & Incorporar PIM con elevación just-in-time. \\
+    Mínimo privilegio & 5 roles + minimización anti-insider + Azure IAM. & Incorporar PIM con elevación just-in-time. \\
     Separación de funciones & Implementado (Admin vs. Auditor solo lectura). & Enviar bitácoras a un SIEM independiente. \\
-    Separación AuthN/AuthZ & Implementado (token PEP vs. motor PDP). & Validación completa OIDC/JWT con Entra ID. \\
-    Protección de credenciales & SHA-256 con sal + tokens HMAC; sin texto plano. & Delegar 100\% a Entra ID + Key Vault. \\
+    Separación AuthN/AuthZ & Implementado (token PEP + TOTP vs. PDP). & Validación completa OIDC/JWT con Entra ID. \\
+    Protección de credenciales & SHA-256 con sal + HMAC + TOTP real RFC~6238. & Delegar 100\% a Entra ID + Key Vault. \\
     Inmutabilidad de auditoría & Implementado (\texttt{403 AUDIT-IMMUTABLE}). & Persistir en Azure Monitor / almacenamiento WORM. \\
     IoT y VLAN/ACL & Simulado en servidor (\texttt{/api/iot}, \texttt{/api/network}). & 802.1X físico + switches gestionados + IoT Hub. \\
     \bottomrule
   \end{tabularx}
 \end{table}
 
-\noindent\textbf{Hallazgos de auditoría interna y remediaciones:} Durante la revisión de código y pruebas negativas previas a la entrega, el equipo identificó y corrigió ocho vulnerabilidades y anomalías concretas (Tabla~\ref{tab:audit-findings}), respaldadas por pruebas de regresión automatizadas en \texttt{api/src/tests/security.test.ts}.
+\noindent\textbf{Hallazgos de auditoría interna y remediaciones:} Durante las rondas de revisión de código, pruebas de consola del navegador y pruebas negativas previas a la entrega, el equipo identificó y corrigió doce vulnerabilidades y anomalías concretas (Tabla~\ref{tab:audit-findings}), todas respaldadas por pruebas de regresión automatizadas en \texttt{api/src/tests/security.test.ts} (17/17 en verde).
 
 \begin{table*}[t]
   \centering
-  \caption{Anomalías y vulnerabilidades detectadas en auditoría interna y sus remediaciones verificadas.}
+  \caption{Anomalías y vulnerabilidades detectadas en auditoría interna y sus remediaciones verificadas (\texttt{H01--H12}).}
   \label{tab:audit-findings}
   \scriptsize
   \begin{tabularx}{\linewidth}{@{}l l l X X@{}}
@@ -664,14 +803,18 @@ Siguiendo el Azure Cloud Adoption Framework para gestión de identidades y acces
     H03 & Brecha de \texttt{ABAC-02} para rol Profesor & Media & \texttt{ABAC-02} validaba clasificación solo para \texttt{ESTUDIANTE}, omitiendo bloqueo \texttt{CRITICO}/\texttt{RESTRINGIDO} para \texttt{PROFESOR}. & Se extendió \texttt{ABAC-02-CLASS} a \texttt{PROFESOR} en \texttt{pdpEngine.ts} preservando \texttt{ReBAC-01} (\texttt{P12}). \\
     H04 & Búsqueda en prototipo RBAC (Capa~3) & Media & El acceso directo \texttt{rbacMatrix[op]} podía resolver claves de \texttt{Object.prototype} ante entradas arbitrarias en \texttt{/api/evaluate}. & Se aplicó \texttt{Object.hasOwn()} sobre operación y rol; operaciones desconocidas o de prototipo responden \texttt{RBAC-DENY}. \\
     H05 & Auto-bloqueo del administrador vía \texttt{PATCH} & Baja-Med & \texttt{PATCH /api/users/:id} permitía al administrador activo deshabilitarse o degradar su propio rol. & Se añadió candado \texttt{HTTP 400} en servidor (\texttt{router.ts}) y su reflejo visual en \texttt{UsersPage.tsx}. \\
-    H06 & Falta de validación \texttt{ABAC-03} en IoT & Media & \texttt{evaluateIotOperation} recibía \texttt{horaActual} sin validar la ventana horaria del técnico (\texttt{R2+A2}). & Se aplicó \texttt{ABAC-03-SCHEDULE} a \texttt{TECNICO} en operaciones IoT y se expuso hora simulada en \texttt{IotPage.tsx} (verificado en Vitest). \\
-    H07 & Código \texttt{403} anónimo en acciones IoT & Baja & Peticiones sin sesión a \texttt{POST /api/iot/:id/action} devolvían \texttt{HTTP 403} en lugar de \texttt{HTTP 401}. & Se corrigió la respuesta a \texttt{HTTP 401} cuando \texttt{!auth.user}, preservando la separación AuthN/AuthZ (verificado en Vitest). \\
-    H08 & Fuga de bitácora global en \texttt{/api/dashboard} & Media & \texttt{GET /api/dashboard} devolvía \texttt{recentEvents} globales a perfiles sin permiso \texttt{CONSULTAR\_AUDITORIA}. & Se acotaron eventos recientes y contadores a la propia identidad para perfiles no administrativos/auditores (verificado en Vitest). \\
+    H06 & Falta de validación \texttt{ABAC-03} en IoT & Media & \texttt{evaluateIotOperation} recibía \texttt{horaActual} sin validar la ventana horaria del técnico (\texttt{R2+A2}). & Se aplicó \texttt{ABAC-03-SCHEDULE} a \texttt{TECNICO} en operaciones IoT y se expuso hora simulada en \texttt{IotPage.tsx}. \\
+    H07 & Código \texttt{403} anónimo en acciones IoT & Baja & Peticiones sin sesión a \texttt{POST /api/iot/:id/action} devolvían \texttt{HTTP 403} en lugar de \texttt{HTTP 401}. & Se corrigió la respuesta a \texttt{HTTP 401} cuando \texttt{!auth.user}, preservando la separación AuthN/AuthZ. \\
+    H08 & Fuga de bitácora global en \texttt{/api/dashboard} & Media & \texttt{GET /api/dashboard} devolvía \texttt{recentEvents} globales a perfiles sin permiso \texttt{CONSULTAR\_AUDITORIA}. & Se acotaron eventos recientes y contadores a la propia identidad para perfiles no administrativos/auditores. \\
+    H09 & Exposición de credenciales y MFA fijo en login & Alta & El DOM prellenaba contraseña, \texttt{/api/auth/profiles} enumeraba cuentas y el MFA era un código fijo (\texttt{482910}); además \texttt{/api/auth/me} emitía \texttt{401} al cargar. & Login vacío sin secretos en bundle, \texttt{/api/auth/profiles} deshabilitado (\texttt{404}), \texttt{/api/auth/session} (\texttt{200}), límite \texttt{429} y TOTP real RFC~6238 con QR y anti-replay. \\
+    H10 & Bloqueo \texttt{ACL-DEFAULT} en recursos docentes & Media-Alta & Al modificar su propio recurso académico (\texttt{RES-SRV-ACAD}), el PDP resolvía puerto \texttt{ANY} para \texttt{PROFESOR} (VLAN~20$\rightarrow$50) provocando \texttt{403}. & Resolución HTTPS (\texttt{443}/\texttt{ACL-04}) para \texttt{SERVICIO\_ACADEMICO} del propio grupo (\texttt{ReBAC-01}), manteniendo \texttt{403} sobre servidores críticos y grupos ajenos. \\
+    H11 & Descubrimiento interno (\emph{insiders}) y \texttt{403} espurios & Alta & Roles menores recibían inventario de servidores críticos, subredes VLAN, matriz global, suite \texttt{P01--P15} y pestañas/botones prohibidos. & Minimización en servidor en \texttt{/resources}, \texttt{/policies}, \texttt{/network}, \texttt{/iot}, \texttt{/users}, \texttt{/tests} y \texttt{/dashboard}, más navegación acotada por rol sin \texttt{403} espurios. \\
+    H12 & Visibilidad implícita de atributos de identidad & Baja & El usuario no disponía de una pantalla explícita para verificar su ID, grupos \texttt{ReBAC-01}, equipos \texttt{ReBAC-02} y estado MFA. & Se añadió la vista dedicada \texttt{Mi perfil} (\texttt{ProfilePage.tsx}) con atributos completos, gestión TOTP y permisos propios. \\
     \bottomrule
   \end{tabularx}
 \end{table*}
 
-\noindent\textbf{Limitaciones observadas en \textit{Azure for Students}:} De forma consistente con la Práctica~10, el tenant institucional de Entra ID (BUAP) responde \texttt{HTTP 401} ante registros de aplicación creados por estudiantes y restringe políticas personalizadas de Conditional Access / MFA; asimismo, \texttt{sys.regionrestriction} bloquea \texttt{Microsoft.Web/staticSites} en sus cinco regiones soportadas y las cuotas estudiantiles restringen bases de datos administradas. El cambio a Azure App Service Linux Básico (\texttt{B1})---dentro del beneficio de \textit{Azure for Students} sin pasar a pago por uso---con un servidor unificado Node.js~22 (\texttt{api/src/server.ts}) y almacén en memoria elimina la cuota de 60\,min/día de CPU de \texttt{F1} y asegura disponibilidad estable con control real PEP/PDP en servidor, manteniendo como compromisos académicos la ausencia de ranuras de despliegue y el reinicio de estado al reiniciar el proceso (documentado para migrar a Azure PostgreSQL o Cosmos DB en producción).
+\noindent\textbf{Limitaciones observadas en \textit{Azure for Students}:} De forma consistente con la Práctica~10, el tenant institucional de Entra ID (BUAP) responde \texttt{HTTP 401} ante registros de aplicación creados por estudiantes y restringe políticas personalizadas de Conditional Access; asimismo, \texttt{sys.regionrestriction} bloquea \texttt{Microsoft.Web/staticSites} en sus cinco regiones soportadas y las cuotas estudiantiles restringen bases de datos administradas. El despliegue en Azure App Service Linux con un servidor unificado Node.js~22 (\texttt{api/src/server.ts}), TOTP real RFC~6238 y almacén en memoria mantiene el costo prácticamente en cero (\$0.01\,USD) con control real PEP/PDP en servidor, dejando como compromisos académicos la persistencia efímera ante reinicios del proceso (documentada para migrar a Azure PostgreSQL o Cosmos DB y Azure Key Vault en producción).
 
 % ============================================================================
 % 8. CONCLUSIONES INDIVIDUALES
