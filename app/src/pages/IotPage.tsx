@@ -11,6 +11,7 @@ export const IotPage: React.FC = () => {
   const { user } = useAuth();
   const [devices, setDevices] = useState<IotDevice[]>([]);
   const [decision, setDecision] = useState<AuthorizationDecision | null>(null);
+  const [horaSimulada, setHoraSimulada] = useState<number>(11);
 
   const isAdmin = user?.rol === 'ADMINISTRADOR';
 
@@ -26,7 +27,7 @@ export const IotPage: React.FC = () => {
   const runAction = async (deviceId: string, iotOperacion: string, identidadId?: string) => {
     const res = await apiFetch<{ decision?: AuthorizationDecision }>(`/iot/${deviceId}/action`, {
       method: 'POST',
-      body: { iotOperacion, identidadId },
+      body: { iotOperacion, identidadId, horaActual: horaSimulada },
     });
     if (res.data.decision) setDecision(res.data.decision);
     await loadDevices();
@@ -45,6 +46,25 @@ export const IotPage: React.FC = () => {
     await loadDevices();
   };
 
+  const runDisabledDeviceTest = async () => {
+    const lock = devices.find((d) => d.id === 'IOT-LOCK-01');
+    const wasActive = lock?.estado === 'ACTIVO';
+    if (wasActive) {
+      await apiFetch('/iot/IOT-LOCK-01', {
+        method: 'PATCH',
+        body: { estado: 'DESHABILITADO' },
+      });
+    }
+    await runAction('IOT-LOCK-01', 'ABRIR_CERRADURA', 'usr-prof-01');
+    if (wasActive) {
+      await apiFetch('/iot/IOT-LOCK-01', {
+        method: 'PATCH',
+        body: { estado: 'ACTIVO' },
+      });
+      await loadDevices();
+    }
+  };
+
   const handleToggleRole = async (device: IotDevice, role: Role) => {
     const hasRole = device.rolesPermitidos.includes(role);
     const nextRoles = hasRole
@@ -56,18 +76,32 @@ export const IotPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-xl font-bold">Simulación de dispositivos IoT — VLAN 40 (Parte 7)</h2>
-        <p className="text-sm text-slate-400">
-          Cerradura electrónica, sensor de acceso y equipo de monitoreo con evaluación de permisos, estado y confiabilidad (ABAC-04).
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-bold">Simulación de dispositivos IoT — VLAN 40 (Parte 7)</h2>
+          <p className="text-sm text-slate-400">
+            Cerradura electrónica, sensor de acceso y equipo de monitoreo con evaluación de permisos, horario (ABAC-03), estado y confiabilidad (ABAC-04).
+          </p>
+        </div>
+        <div className="flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 text-xs">
+          <span className="text-slate-400">Hora simulada (ABAC-03):</span>
+          <input
+            type="number"
+            min={0}
+            max={23}
+            value={horaSimulada}
+            onChange={(e) => setHoraSimulada(Number(e.target.value))}
+            className="w-14 rounded border border-slate-700 bg-slate-950 px-2 py-0.5 text-center font-mono"
+          />
+          <span className="text-slate-400">:00</span>
+        </div>
       </div>
 
       {/* Accesos rápidos a las 5 pruebas de la Parte 7 */}
       {isAdmin && (
         <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
           <div className="text-xs font-semibold text-indigo-300">
-            Pruebas rápidas obligatorias (Parte 7)
+            Pruebas rápidas obligatorias (Parte 7 — los intentos denegados se auditan automáticamente)
           </div>
           <div className="mt-2.5 flex flex-wrap gap-2">
             <button
@@ -81,6 +115,12 @@ export const IotPage: React.FC = () => {
               className="rounded-lg border border-rose-500/40 bg-rose-950/30 px-2.5 py-1 text-xs text-rose-200 hover:bg-rose-900/40"
             >
               2. Estudiante intenta activar cerradura
+            </button>
+            <button
+              onClick={() => void runDisabledDeviceTest()}
+              className="rounded-lg border border-amber-500/40 bg-amber-950/30 px-2.5 py-1 text-xs text-amber-200 hover:bg-amber-900/40"
+            >
+              3. Dispositivo deshabilitado intenta operar
             </button>
             <button
               onClick={() => void runAction('IOT-LOCK-01', 'MODIFICAR_PERMISOS', 'usr-admin-01')}

@@ -219,6 +219,38 @@ describe('Suite de pruebas de seguridad CyAS (P01–P15 + PEP + IoT + Auditoría
 
     // 5. Operación no autorizada quedó registrada en auditoría
     expect(store.auditLog.some((e) => e.recurso === 'IOT-LOCK-01' && e.resultado === 'DENEGADO')).toBe(true);
+
+    // 6. H06: Técnico en dispositivo IoT asignado cumple ABAC-03 (permitido a las 11:00, denegado a las 23:00)
+    lock.estado = 'ACTIVO';
+    const techToken = await loginAs('tecnico.lab@demo.buap.edu', true);
+    const iotTechOk = await handleApiRequest({
+      method: 'POST',
+      path: '/api/iot/IOT-LOCK-01/action',
+      query: {},
+      headers: { authorization: `Bearer ${techToken}` },
+      body: { iotOperacion: 'ABRIR_CERRADURA', horaActual: 11 },
+    });
+    expect(iotTechOk.status).toBe(200);
+
+    const iotTechLate = await handleApiRequest({
+      method: 'POST',
+      path: '/api/iot/IOT-LOCK-01/action',
+      query: {},
+      headers: { authorization: `Bearer ${techToken}` },
+      body: { iotOperacion: 'ABRIR_CERRADURA', horaActual: 23 },
+    });
+    expect(iotTechLate.status).toBe(403);
+    expect((iotTechLate.body as { decision: { reglaId: string } }).decision.reglaId).toBe('ABAC-03-SCHEDULE');
+
+    // 7. H07: Petición anónima a /api/iot/:id/action devuelve HTTP 401 (no 403)
+    const iotAnon = await handleApiRequest({
+      method: 'POST',
+      path: '/api/iot/IOT-LOCK-01/action',
+      query: {},
+      headers: {},
+      body: { iotOperacion: 'ABRIR_CERRADURA' },
+    });
+    expect(iotAnon.status).toBe(401);
   });
 
   it('Endurecimiento de entradas y secretos: bloquea prototype pollution, entradas de red inválidas y firma sesiones sin secretos fijos', async () => {

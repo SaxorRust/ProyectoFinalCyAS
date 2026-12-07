@@ -686,6 +686,39 @@ export function evaluateIotOperation(params: {
     );
   }
 
+  // ABAC-03 para técnicos en dispositivos IoT (H06: coherencia con R2+A2 en matriz RBAC)
+  if (isPolicyActive(store.abacPolicies, 'ABAC-03') && user.rol === 'TECNICO') {
+    const hora =
+      typeof params.horaActual === 'number' && !Number.isNaN(params.horaActual)
+        ? params.horaActual
+        : new Date(timestamp).getUTCHours();
+    const { inicio, fin } = user.horarioPermitido;
+    if (hora < inicio || hora > fin) {
+      return finalizeDecision(
+        {
+          decision: 'DENEGADO',
+          reglaId: 'ABAC-03-SCHEDULE',
+          motivo: `ABAC-03 deniega operación IoT '${params.iotOperacion}' fuera de horario autorizado del técnico (hora=${hora}:00, permitido=${inicio}:00-${fin}:00).`,
+          identidadId: user.id,
+          identidadLabel: userLabel,
+          rol: user.rol,
+          recursoId: device.id,
+          operacion: 'ADMINISTRAR_DISPOSITIVOS',
+          timestamp,
+          capas: [
+            {
+              capa: 'ABAC',
+              estado: 'DENEGADO',
+              reglaId: 'ABAC-03-SCHEDULE',
+              detalle: `Operación fuera de horario permitido (${inicio}:00-${fin}:00).`,
+            },
+          ],
+        },
+        recordAudit
+      );
+    }
+  }
+
   // ReBAC-02 para técnicos en dispositivos IoT
   if (user.rol === 'TECNICO' && device.tecnicoAsignadoId !== user.id && !user.equiposAsignados.includes(device.id)) {
     return finalizeDecision(

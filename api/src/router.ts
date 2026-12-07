@@ -687,6 +687,11 @@ export async function handleApiRequest(req: ApiRequest): Promise<ApiResponse> {
       return json(400, { error: 'iotOperacion es obligatoria.' });
     }
 
+    const horaActual =
+      typeof req.body?.horaActual === 'number' && !Number.isNaN(req.body.horaActual)
+        ? req.body.horaActual
+        : undefined;
+
     // Admin puede simular como otro usuario para pruebas en vivo; el resto siempre usa su propia identidad
     const identidadId =
       auth.user?.rol === 'ADMINISTRADOR' && typeof req.body?.identidadId === 'string'
@@ -697,8 +702,11 @@ export async function handleApiRequest(req: ApiRequest): Promise<ApiResponse> {
       identidadId,
       deviceId,
       iotOperacion,
+      horaActual,
     });
-    return json(decision.decision === 'PERMITIDO' ? 200 : 403, { decision });
+    const statusCode =
+      decision.decision === 'PERMITIDO' ? 200 : !auth.user ? 401 : 403;
+    return json(statusCode, { decision });
   }
 
   if (method === 'PATCH' && path.startsWith('/iot/')) {
