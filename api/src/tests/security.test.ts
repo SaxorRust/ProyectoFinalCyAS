@@ -10,11 +10,15 @@ import { evaluateIotOperation } from '../engine/pdpEngine';
 import { handleApiRequest } from '../router';
 import { createAppServer } from '../server';
 import { getStore, resetStore } from '../store/memoryStore';
-import { DEMO_MFA_CODE } from '../store/seedData';
 import { loadLocalEnv, parseEnvContent } from '../utils/env';
 import { resolveRuntimeSecret } from '../utils/security';
+import { generateTotp } from '../utils/totp';
 
 async function loginAs(correo: string, withMfa = true): Promise<string> {
+  const store = getStore();
+  const target = store.users.find((u) => u.correo.toLowerCase() === correo.toLowerCase());
+  const mfaCode =
+    withMfa && target?.mfaSecret ? generateTotp(target.mfaSecret) : undefined;
   const res = await handleApiRequest({
     method: 'POST',
     path: '/api/auth/login',
@@ -23,7 +27,7 @@ async function loginAs(correo: string, withMfa = true): Promise<string> {
     body: {
       correo,
       password: 'LabDemo#2026',
-      mfaCode: withMfa ? DEMO_MFA_CODE : undefined,
+      mfaCode,
     },
   });
   expect(res.status).toBe(200);
@@ -44,8 +48,8 @@ describe('Suite de pruebas de seguridad CyAS (P01–P15 + PEP + IoT + Auditoría
     }
   });
 
-  it('autenticación y MFA: requiere MFA para perfiles habilitados y bloquea cuentas deshabilitadas', async () => {
-    // 1. Admin sin MFA devuelve mfaRequired
+  it('autenticación y TOTP RFC 6238: enrola primer acceso, valida TOTP, bloquea replay y oculta secretos tras enrolamiento', async () => {
+    // 1. Primer login de admin sin código TOTP -> mfaRequired + mfaEnrollmentRequired + otpauthUri + challengeToken
     const step1 = await handleApiRequest({
       method: 'POST',
       path: '/api/auth/login',
@@ -54,19 +58,81 @@ describe('Suite de pruebas de seguridad CyAS (P01–P15 + PEP + IoT + Auditoría
       body: { correo: 'admin.lab@demo.buap.edu', password: 'LabDemo#2026' },
     });
     expect(step1.status).toBe(200);
-    expect((step1.body as { mfaRequired?: boolean }).mfaRequired).toBe(true);
+    const step1Body = step1.body as {
+      mfaRequired?: boolean;
+      mfaEnrollmentRequired?: boolean;
+      challengeToken?: string;
+      otpauthUri?: string;
+      manualKey?: string;
+      mfaDemoCode?: string;
+    };
+    expect(step1Body.mfaRequired).toBe(true);
+    expect(step1Body.mfaEnrollmentRequired).toBe(true);
+    expect(step1Body.challengeToken).toBeTruthy();
+    expect(step1Body.otpauthUri).toMatch(/^otpauth:\/\/totp\//);
+    expect(step1Body.manualKey).toBeTruthy();
+    expect(step1Body.mfaDemoCode).toBeUndefined();
 
-    // 2. Código MFA incorrecto -> 401
+    // 2. Código TOTP incorrecto vía challengeToken -> 401
     const badMfa = await handleApiRequest({
       method: 'POST',
       path: '/api/auth/login',
       query: {},
       headers: {},
-      body: { correo: 'admin.lab@demo.buap.edu', password: 'LabDemo#2026', mfaCode: '000000' },
+      body: { challengeToken: step1Body.challengeToken, mfaCode: '000000' },
     });
     expect(badMfa.status).toBe(401);
 
-    // 3. Cuenta deshabilitada -> 403
+    // 3. Código TOTP real RFC 6238 -> 200 y marca mfaConfigurado = true
+    const admin = getStore().users.find((u) => u.id === 'usr-admin-01')!;
+    const validCode = generateTotp(admin.mfaSecret!);
+    const okLogin = await handleApiRequest({
+      method: 'POST',
+      path: '/api/auth/login',
+      query: {},
+      headers: {},
+      body: { challengeToken: step1Body.challengeToken, mfaCode: validCode },
+    });
+    expect(okLogin.status).toBe(200);
+    const okBody = okLogin.body as { token?: string; user?: Record<string, unknown> };
+    expect(okBody.token).toBeTruthy();
+    expect(okBody.user?.mfaConfigurado).toBe(true);
+    expect(okBody.user?.mfaSecret).toBeUndefined();
+    expect(okBody.user?.passwordHash).toBeUndefined();
+
+    // 4. Segundo login ya enrolado: jamás vuelve a exponer otpauthUri ni manualKey
+    const secondStep1 = await handleApiRequest({
+      method: 'POST',
+      path: '/api/auth/login',
+      query: {},
+      headers: {},
+      body: { correo: 'admin.lab@demo.buap.edu', password: 'LabDemo#2026' },
+    });
+    expect(secondStep1.status).toBe(200);
+    const secondBody = secondStep1.body as {
+      mfaRequired?: boolean;
+      mfaEnrollmentRequired?: boolean;
+      challengeToken?: string;
+      otpauthUri?: string;
+      manualKey?: string;
+    };
+    expect(secondBody.mfaRequired).toBe(true);
+    expect(secondBody.mfaEnrollmentRequired).toBe(false);
+    expect(secondBody.otpauthUri).toBeUndefined();
+    expect(secondBody.manualKey).toBeUndefined();
+
+    // 5. Reutilizar el mismo código TOTP en la misma ventana -> bloqueado por anti-replay (401)
+    const replayAttempt = await handleApiRequest({
+      method: 'POST',
+      path: '/api/auth/login',
+      query: {},
+      headers: {},
+      body: { challengeToken: secondBody.challengeToken, mfaCode: validCode },
+    });
+    expect(replayAttempt.status).toBe(401);
+    expect((replayAttempt.body as { reglaId?: string }).reglaId).toBe('AUTH-MFA-REPLAY');
+
+    // 6. Cuenta deshabilitada -> 403
     const disabled = await handleApiRequest({
       method: 'POST',
       path: '/api/auth/login',
@@ -686,4 +752,262 @@ describe('Gestión de secretos (.env, .gitignore y validación estricta)', () =>
     expect(appEnvExample).toContain('VITE_');
   });
 });
+
+describe('Endurecimiento contra descubrimiento interno, recursos docentes y TOTP en perfil', () => {
+  beforeEach(() => {
+    resetStore();
+  });
+
+  it('/api/auth/session evita 401 en carga inicial y /api/auth/profiles está bloqueado por defecto (anti-enumeración)', async () => {
+    const anonSession = await handleApiRequest({
+      method: 'GET',
+      path: '/api/auth/session',
+      query: {},
+      headers: {},
+      body: null,
+    });
+    expect(anonSession.status).toBe(200);
+    expect((anonSession.body as { authenticated: boolean }).authenticated).toBe(false);
+
+    const publicProfiles = await handleApiRequest({
+      method: 'GET',
+      path: '/api/auth/profiles',
+      query: {},
+      headers: {},
+      body: null,
+    });
+    expect(publicProfiles.status).toBe(404);
+
+    const profToken = await loginAs('profesor.cyas@demo.buap.edu', true);
+    const authSession = await handleApiRequest({
+      method: 'GET',
+      path: '/api/auth/session',
+      query: {},
+      headers: { authorization: `Bearer ${profToken}` },
+      body: null,
+    });
+    expect(authSession.status).toBe(200);
+    const body = authSession.body as {
+      authenticated: boolean;
+      user: { id: string; gruposAcademicos: string[] };
+      permissions: Array<{ operacion: string; permiso: string }>;
+    };
+    expect(body.authenticated).toBe(true);
+    expect(body.user.id).toBe('usr-prof-01');
+    expect(body.user.gruposAcademicos).toContain('GRP-CYAS-101');
+    expect(body.permissions.length).toBe(10);
+  });
+
+  it('Recursos docentes (ReBAC-01 + ACL-04): permite al docente gestionar su propia plataforma académica y bloquea grupos ajenos y servidores críticos', async () => {
+    const profCyasToken = await loginAs('profesor.cyas@demo.buap.edu', true);
+    const profRedesToken = await loginAs('profesor.redes@demo.buap.edu', true);
+
+    // Dr. Carlos Méndez (GRP-CYAS-101) modifica RES-SRV-ACAD en horario permitido -> 200 PERMITIDO
+    const ownOk = await handleApiRequest({
+      method: 'PATCH',
+      path: '/api/resources/RES-SRV-ACAD',
+      query: {},
+      headers: { authorization: `Bearer ${profCyasToken}` },
+      body: { estado: 'MANTENIMIENTO', horaActual: 12 },
+    });
+    expect(ownOk.status).toBe(200);
+    expect((ownOk.body as { decision: { reglaId: string } }).decision.reglaId).toBe('PDP-ALLOW');
+
+    // Dra. Sofía Herrera (GRP-REDES-202) modifica RES-LAB-REDES en horario permitido -> 200 PERMITIDO
+    const ownRedesOk = await handleApiRequest({
+      method: 'PATCH',
+      path: '/api/resources/RES-LAB-REDES',
+      query: {},
+      headers: { authorization: `Bearer ${profRedesToken}` },
+      body: { estado: 'MANTENIMIENTO', horaActual: 14 },
+    });
+    expect(ownRedesOk.status).toBe(200);
+
+    // Dr. Carlos Méndez intenta modificar recurso del grupo ajeno (RES-LAB-REDES) -> 403 ReBAC-01-GROUP
+    const otherGroup = await handleApiRequest({
+      method: 'PATCH',
+      path: '/api/resources/RES-LAB-REDES',
+      query: {},
+      headers: { authorization: `Bearer ${profCyasToken}` },
+      body: { estado: 'ACTIVO', horaActual: 12 },
+    });
+    expect(otherGroup.status).toBe(403);
+    expect((otherGroup.body as { decision: { reglaId: string } }).decision.reglaId).toBe('ReBAC-01-GROUP');
+
+    // Dr. Carlos Méndez intenta modificar servidor crítico (RES-SRV-ADMIN) -> 403 ABAC-02-CLASS
+    const criticalSrv = await handleApiRequest({
+      method: 'PATCH',
+      path: '/api/resources/RES-SRV-ADMIN',
+      query: {},
+      headers: { authorization: `Bearer ${profCyasToken}` },
+      body: { estado: 'MANTENIMIENTO', horaActual: 12 },
+    });
+    expect(criticalSrv.status).toBe(403);
+    expect((criticalSrv.body as { decision: { reglaId: string } }).decision.reglaId).toBe('ABAC-02-CLASS');
+  });
+
+  it('Prevención de descubrimiento interno (insiders): acota recursos, políticas, red, IoT, usuarios, pruebas y dashboard según privilegio', async () => {
+    const profToken = await loginAs('profesor.cyas@demo.buap.edu', true);
+    const studToken = await loginAs('estudiante.cyas@demo.buap.edu', false);
+    const techToken = await loginAs('tecnico.lab@demo.buap.edu', true);
+
+    // 1. /api/resources jamás expone servidores críticos (RES-SRV-ADMIN, RES-SW-CORE) ni grupos ajenos a perfiles menores
+    const profResources = await handleApiRequest({
+      method: 'GET',
+      path: '/api/resources',
+      query: {},
+      headers: { authorization: `Bearer ${profToken}` },
+      body: null,
+    });
+    expect(profResources.status).toBe(200);
+    const profResList = (profResources.body as { resources: Array<{ id: string; puedeModificar: boolean; tecnicoAsignadoId?: string }> }).resources;
+    const profIds = profResList.map((r) => r.id);
+    expect(profIds).toContain('RES-SRV-ACAD');
+    expect(profIds).not.toContain('RES-SRV-ADMIN');
+    expect(profIds).not.toContain('RES-SW-CORE');
+    expect(profIds).not.toContain('RES-LAB-REDES');
+    expect(profResList.every((r) => r.tecnicoAsignadoId === undefined)).toBe(true);
+    expect(profResList.find((r) => r.id === 'RES-SRV-ACAD')?.puedeModificar).toBe(true);
+
+    const studResources = await handleApiRequest({
+      method: 'GET',
+      path: '/api/resources',
+      query: {},
+      headers: { authorization: `Bearer ${studToken}` },
+      body: null,
+    });
+    const studResList = (studResources.body as { resources: Array<{ id: string; puedeModificar: boolean }> }).resources;
+    expect(studResList.map((r) => r.id)).not.toContain('RES-SRV-ADMIN');
+    expect(studResList.every((r) => r.puedeModificar === false)).toBe(true);
+
+    // 2. /api/policies y /api/tests -> 403 para PROFESOR, ESTUDIANTE y TECNICO
+    for (const token of [profToken, studToken, techToken]) {
+      const polRes = await handleApiRequest({
+        method: 'GET',
+        path: '/api/policies',
+        query: {},
+        headers: { authorization: `Bearer ${token}` },
+        body: null,
+      });
+      expect(polRes.status).toBe(403);
+
+      const testRes = await handleApiRequest({
+        method: 'GET',
+        path: '/api/tests',
+        query: {},
+        headers: { authorization: `Bearer ${token}` },
+        body: null,
+      });
+      expect(testRes.status).toBe(403);
+    }
+
+    // 3. /api/network -> 403 para PROFESOR y ESTUDIANTE; TECNICO no ve VLAN 10 Administración
+    for (const token of [profToken, studToken]) {
+      const netRes = await handleApiRequest({
+        method: 'GET',
+        path: '/api/network',
+        query: {},
+        headers: { authorization: `Bearer ${token}` },
+        body: null,
+      });
+      expect(netRes.status).toBe(403);
+    }
+    const techNet = await handleApiRequest({
+      method: 'GET',
+      path: '/api/network',
+      query: {},
+      headers: { authorization: `Bearer ${techToken}` },
+      body: null,
+    });
+    expect(techNet.status).toBe(200);
+    expect(
+      (techNet.body as { vlans: Array<{ vlanId: number }> }).vlans.some((v) => v.vlanId === 10)
+    ).toBe(false);
+
+    // 4. /api/iot -> 403 para ESTUDIANTE; PROFESOR no ve sensor de rack (IOT-SENS-01)
+    const studIot = await handleApiRequest({
+      method: 'GET',
+      path: '/api/iot',
+      query: {},
+      headers: { authorization: `Bearer ${studToken}` },
+      body: null,
+    });
+    expect(studIot.status).toBe(403);
+
+    const profIot = await handleApiRequest({
+      method: 'GET',
+      path: '/api/iot',
+      query: {},
+      headers: { authorization: `Bearer ${profToken}` },
+      body: null,
+    });
+    expect(profIot.status).toBe(200);
+    const profIotIds = (profIot.body as { devices: Array<{ id: string }> }).devices.map((d) => d.id);
+    expect(profIotIds).toContain('IOT-LOCK-01');
+    expect(profIotIds).not.toContain('IOT-SENS-01');
+
+    // 5. /api/users para PROFESOR no expone matriz RBAC global ni metadatos MFA/VLAN de sus estudiantes
+    const profUsers = await handleApiRequest({
+      method: 'GET',
+      path: '/api/users',
+      query: {},
+      headers: { authorization: `Bearer ${profToken}` },
+      body: null,
+    });
+    expect(profUsers.status).toBe(200);
+    const profUsersBody = profUsers.body as {
+      users: Array<Record<string, unknown>>;
+      rbacMatrix?: unknown;
+    };
+    expect(profUsersBody.rbacMatrix).toBeUndefined();
+    const studentEntry = profUsersBody.users.find((u) => u.id === 'usr-stud-01');
+    expect(studentEntry).toBeDefined();
+    expect(studentEntry?.mfaHabilitado).toBeUndefined();
+    expect(studentEntry?.vlanAsignada).toBeUndefined();
+
+    // 6. /api/dashboard para roles no administrativos usa alcance PERSONAL (sin conteos globales)
+    const profDash = await handleApiRequest({
+      method: 'GET',
+      path: '/api/dashboard',
+      query: {},
+      headers: { authorization: `Bearer ${profToken}` },
+      body: null,
+    });
+    expect(profDash.status).toBe(200);
+    const dashBody = profDash.body as { scope: string; summary: Record<string, unknown> };
+    expect(dashBody.scope).toBe('PERSONAL');
+    expect(dashBody.summary.totalUsers).toBeUndefined();
+    expect(dashBody.summary.totalVlans).toBeUndefined();
+  });
+
+  it('Perfil propio: permite configurar TOTP (RFC 6238) con QR y verificación en vivo', async () => {
+    const studToken = await loginAs('estudiante.cyas@demo.buap.edu', false);
+
+    const setupRes = await handleApiRequest({
+      method: 'POST',
+      path: '/api/profile/mfa/setup',
+      query: {},
+      headers: { authorization: `Bearer ${studToken}` },
+      body: {},
+    });
+    expect(setupRes.status).toBe(200);
+    const setupBody = setupRes.body as { otpauthUri: string; manualKey: string };
+    expect(setupBody.otpauthUri).toMatch(/^otpauth:\/\/totp\//);
+
+    const student = getStore().users.find((u) => u.id === 'usr-stud-01')!;
+    const liveCode = generateTotp(student.pendingMfaSecret!);
+
+    const confirmRes = await handleApiRequest({
+      method: 'POST',
+      path: '/api/profile/mfa/confirm',
+      query: {},
+      headers: { authorization: `Bearer ${studToken}` },
+      body: { code: liveCode },
+    });
+    expect(confirmRes.status).toBe(200);
+    expect((confirmRes.body as { user: { mfaHabilitado: boolean; mfaConfigurado: boolean } }).user.mfaHabilitado).toBe(true);
+    expect((confirmRes.body as { user: { mfaConfigurado: boolean } }).user.mfaConfigurado).toBe(true);
+  });
+});
+
 

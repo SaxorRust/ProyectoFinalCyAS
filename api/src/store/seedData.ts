@@ -10,11 +10,14 @@ import {
   VlanSegment,
 } from '../types/models';
 import { hashPassword } from '../utils/security';
+import { generateTotpSecret } from '../utils/totp';
 
-export const DEMO_MFA_CODE = '482910';
+export function resolveSeedPassword(): string {
+  return process.env.SEED_DEMO_PASSWORD?.trim() || 'LabDemo#2026';
+}
 
 export function createSeedUsers(): User[] {
-  const demoPass = hashPassword('LabDemo#2026');
+  const demoPass = hashPassword(resolveSeedPassword());
   return [
     {
       id: 'usr-admin-01',
@@ -29,6 +32,8 @@ export function createSeedUsers(): User[] {
       equiposAsignados: ['RES-PC-LAB01', 'RES-PC-LAB02', 'RES-SRV-ADMIN', 'IOT-LOCK-01', 'IOT-SENS-01', 'IOT-MON-01'],
       vlanAsignada: 10,
       mfaHabilitado: true,
+      mfaConfigurado: false,
+      mfaSecret: generateTotpSecret(),
       passwordHash: demoPass,
     },
     {
@@ -44,6 +49,8 @@ export function createSeedUsers(): User[] {
       equiposAsignados: [],
       vlanAsignada: 20,
       mfaHabilitado: true,
+      mfaConfigurado: false,
+      mfaSecret: generateTotpSecret(),
       passwordHash: demoPass,
     },
     {
@@ -59,6 +66,8 @@ export function createSeedUsers(): User[] {
       equiposAsignados: [],
       vlanAsignada: 20,
       mfaHabilitado: true,
+      mfaConfigurado: false,
+      mfaSecret: generateTotpSecret(),
       passwordHash: demoPass,
     },
     {
@@ -74,6 +83,8 @@ export function createSeedUsers(): User[] {
       equiposAsignados: ['RES-PC-LAB01', 'IOT-LOCK-01', 'IOT-SENS-01'],
       vlanAsignada: 50,
       mfaHabilitado: true,
+      mfaConfigurado: false,
+      mfaSecret: generateTotpSecret(),
       passwordHash: demoPass,
     },
     {
@@ -89,6 +100,7 @@ export function createSeedUsers(): User[] {
       equiposAsignados: [],
       vlanAsignada: 30,
       mfaHabilitado: false,
+      mfaConfigurado: false,
       passwordHash: demoPass,
     },
     {
@@ -104,6 +116,8 @@ export function createSeedUsers(): User[] {
       equiposAsignados: [],
       vlanAsignada: 10,
       mfaHabilitado: true,
+      mfaConfigurado: false,
+      mfaSecret: generateTotpSecret(),
       passwordHash: demoPass,
     },
     {
@@ -119,6 +133,7 @@ export function createSeedUsers(): User[] {
       equiposAsignados: [],
       vlanAsignada: 30,
       mfaHabilitado: false,
+      mfaConfigurado: false,
       passwordHash: demoPass,
     },
   ];
@@ -132,10 +147,11 @@ export function createSeedResources(): Resource[] {
       tipo: 'SERVICIO_ACADEMICO',
       departamento: 'Ciberseguridad',
       clasificacion: 'ACADEMICO',
+      nivelDefensa: 'PLATAFORMA_ACADEMICA',
       vlanId: 50,
       grupoAcademicoId: 'GRP-CYAS-101',
       estado: 'ACTIVO',
-      descripcion: 'Entorno académico con guías, máquinas virtuales y ejercicios del grupo GRP-CYAS-101.',
+      descripcion: 'Entorno académico con guías, máquinas virtuales y ejercicios del grupo GRP-CYAS-101. Administrable por el docente titular vía HTTPS (VLAN 20 → VLAN 50).',
     },
     {
       id: 'RES-LAB-REDES',
@@ -143,10 +159,11 @@ export function createSeedResources(): Resource[] {
       tipo: 'SERVICIO_ACADEMICO',
       departamento: 'Redes',
       clasificacion: 'ACADEMICO',
+      nivelDefensa: 'PLATAFORMA_ACADEMICA',
       vlanId: 50,
       grupoAcademicoId: 'GRP-REDES-202',
       estado: 'ACTIVO',
-      descripcion: 'Materiales y configuraciones de prácticas exclusivas del grupo GRP-REDES-202.',
+      descripcion: 'Materiales y configuraciones de prácticas exclusivas del grupo GRP-REDES-202. Administrable por la docente titular vía HTTPS (VLAN 20 → VLAN 50).',
     },
     {
       id: 'RES-PC-LAB01',
@@ -154,11 +171,12 @@ export function createSeedResources(): Resource[] {
       tipo: 'EQUIPO_COMPUTO',
       departamento: 'Ciberseguridad',
       clasificacion: 'ACADEMICO',
+      nivelDefensa: 'EQUIPO_LABORATORIO',
       vlanId: 30,
       grupoAcademicoId: 'GRP-CYAS-101',
       tecnicoAsignadoId: 'usr-tech-01',
       estado: 'ACTIVO',
-      descripcion: 'Equipo asignado al técnico Marcos Ríos para mantenimiento del laboratorio CC03.',
+      descripcion: 'Equipo de laboratorio asignado a mantenimiento técnico acotado (ReBAC-02 + ABAC-03).',
     },
     {
       id: 'RES-PC-LAB02',
@@ -166,6 +184,7 @@ export function createSeedResources(): Resource[] {
       tipo: 'EQUIPO_COMPUTO',
       departamento: 'Redes',
       clasificacion: 'RESTRINGIDO',
+      nivelDefensa: 'EQUIPO_LABORATORIO',
       vlanId: 20,
       grupoAcademicoId: 'GRP-REDES-202',
       tecnicoAsignadoId: 'usr-tech-externo',
@@ -178,9 +197,10 @@ export function createSeedResources(): Resource[] {
       tipo: 'SERVIDOR',
       departamento: 'Sistemas',
       clasificacion: 'CRITICO',
+      nivelDefensa: 'INFRAESTRUCTURA_CRITICA',
       vlanId: 10,
       estado: 'ACTIVO',
-      descripcion: 'Servidor crítico en VLAN 10 (Administración) para gestión del laboratorio.',
+      descripcion: 'Servidor crítico en VLAN 10 (Administración) que sostiene procesos críticos de IAM, políticas y bitácora. Acceso exclusivo a ADMINISTRADOR.',
     },
     {
       id: 'RES-SW-CORE',
@@ -188,10 +208,10 @@ export function createSeedResources(): Resource[] {
       tipo: 'DISPOSITIVO_RED',
       departamento: 'Infraestructura',
       clasificacion: 'CRITICO',
+      nivelDefensa: 'INFRAESTRUCTURA_CRITICA',
       vlanId: 10,
-      tecnicoAsignadoId: 'usr-tech-01',
       estado: 'ACTIVO',
-      descripcion: 'Switch principal que aplica segmentación VLAN 10-50 y reglas ACL.',
+      descripcion: 'Switch principal en VLAN 10 que aplica segmentación VLAN 10–50 y reglas ACL críticas. Acceso exclusivo a ADMINISTRADOR.',
     },
   ];
 }

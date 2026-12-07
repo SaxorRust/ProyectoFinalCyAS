@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Network, ShieldAlert, Play } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 import { apiFetch } from '../services/api';
 import { AclRule, VlanSegment } from '../types/models';
 
@@ -15,10 +16,13 @@ interface SimResult {
 }
 
 export const NetworkPage: React.FC = () => {
+  const { user } = useAuth();
+  const isPrivileged = user?.rol === 'ADMINISTRADOR' || user?.rol === 'AUDITOR';
+
   const [vlans, setVlans] = useState<VlanSegment[]>([]);
   const [acls, setAcls] = useState<AclRule[]>([]);
-  const [origenVlan, setOrigenVlan] = useState(30);
-  const [destinoVlan, setDestinoVlan] = useState(10);
+  const [origenVlan, setOrigenVlan] = useState(50);
+  const [destinoVlan, setDestinoVlan] = useState(30);
   const [puerto, setPuerto] = useState('443');
   const [protocolo, setProtocolo] = useState<'TCP' | 'UDP' | 'ICMP'>('TCP');
   const [simResult, setSimResult] = useState<SimResult | null>(null);
@@ -26,7 +30,17 @@ export const NetworkPage: React.FC = () => {
   useEffect(() => {
     void apiFetch<{ vlans?: VlanSegment[]; aclRules?: AclRule[] }>('/network').then((res) => {
       if (res.ok) {
-        if (res.data.vlans) setVlans(res.data.vlans);
+        if (res.data.vlans) {
+          setVlans(res.data.vlans);
+          const ids = res.data.vlans.map((v) => v.vlanId);
+          if (ids.includes(30) && ids.includes(10)) {
+            setOrigenVlan(30);
+            setDestinoVlan(10);
+          } else if (ids.includes(50) && ids.includes(30)) {
+            setOrigenVlan(50);
+            setDestinoVlan(30);
+          }
+        }
         if (res.data.aclRules) setAcls(res.data.aclRules);
       }
     });
@@ -52,9 +66,15 @@ export const NetworkPage: React.FC = () => {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-xl font-bold">Segmentación de red (VLAN 10–50) y políticas ACL (Parte 8)</h2>
+        <h2 className="text-xl font-bold">
+          {isPrivileged
+            ? 'Segmentación de red (VLAN 10–50) y políticas ACL (Parte 8)'
+            : 'Segmentos operativos y reglas ACL visibles (Mantenimiento)'}
+        </h2>
         <p className="text-sm text-slate-400">
-          Representación lógica del laboratorio y simulador de tráfico inter-VLAN con evaluación ordenada y denegación por defecto.
+          {isPrivileged
+            ? 'Representación lógica del laboratorio y simulador de tráfico inter-VLAN con evaluación ordenada y denegación por defecto.'
+            : 'Segmentos operativos autorizados para mantenimiento técnico (el segmento administrativo VLAN 10 permanece aislado y oculto).'}
         </p>
       </div>
 
@@ -98,33 +118,37 @@ export const NetworkPage: React.FC = () => {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-semibold text-slate-100">Simulador de comunicación entre segmentos</h3>
           <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => void runSimulation(undefined, { o: 30, d: 10, p: '443' })}
-              className="rounded border border-rose-500/40 bg-rose-950/30 px-2.5 py-1 text-[11px] text-rose-200 hover:bg-rose-900/40"
-            >
-              P08: Estudiantes → Admin
-            </button>
-            <button
-              type="button"
-              onClick={() => void runSimulation(undefined, { o: 40, d: 10, p: '22' })}
-              className="rounded border border-rose-500/40 bg-rose-950/30 px-2.5 py-1 text-[11px] text-rose-200 hover:bg-rose-900/40"
-            >
-              P10: IoT → Admin
-            </button>
+            {isPrivileged && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => void runSimulation(undefined, { o: 30, d: 10, p: '443' })}
+                  className="rounded border border-rose-500/40 bg-rose-950/30 px-2.5 py-1 text-[11px] text-rose-200 hover:bg-rose-900/40"
+                >
+                  P08: Estudiantes → Admin
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void runSimulation(undefined, { o: 40, d: 10, p: '22' })}
+                  className="rounded border border-rose-500/40 bg-rose-950/30 px-2.5 py-1 text-[11px] text-rose-200 hover:bg-rose-900/40"
+                >
+                  P10: IoT → Admin
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void runSimulation(undefined, { o: 10, d: 50, p: '443' })}
+                  className="rounded border border-emerald-500/40 bg-emerald-950/30 px-2.5 py-1 text-[11px] text-emerald-200 hover:bg-emerald-900/40"
+                >
+                  Admin → Servidores (ACL-06)
+                </button>
+              </>
+            )}
             <button
               type="button"
               onClick={() => void runSimulation(undefined, { o: 20, d: 50, p: '443' })}
               className="rounded border border-emerald-500/40 bg-emerald-950/30 px-2.5 py-1 text-[11px] text-emerald-200 hover:bg-emerald-900/40"
             >
               Profesores → Servidores (443)
-            </button>
-            <button
-              type="button"
-              onClick={() => void runSimulation(undefined, { o: 10, d: 50, p: '443' })}
-              className="rounded border border-emerald-500/40 bg-emerald-950/30 px-2.5 py-1 text-[11px] text-emerald-200 hover:bg-emerald-900/40"
-            >
-              Admin → Servidores (ACL-06)
             </button>
             <button
               type="button"

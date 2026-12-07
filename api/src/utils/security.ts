@@ -135,8 +135,88 @@ export function verifySessionToken(token: string | undefined | null): SessionPay
   }
 }
 
+export interface MfaChallengePayload {
+  userId: string;
+  purpose: 'MFA_LOGIN' | 'MFA_ENROLL';
+  iat: number;
+  exp: number;
+}
+
+const MFA_CHALLENGE_KEY = crypto
+  .createHmac('sha256', SESSION_SECRET)
+  .update('cyas-mfa-challenge-v1')
+  .digest();
+
+/**
+ * Emite un token temporal de reto MFA (separado criptográficamente de los tokens de sesión)
+ * para evitar reenviar la contraseña durante el segundo paso de verificación TOTP.
+ */
+export function signMfaChallengeToken(
+  userId: string,
+  purpose: 'MFA_LOGIN' | 'MFA_ENROLL',
+  ttlSeconds = 300
+): string {
+  const now = Math.floor(Date.now() / 1000);
+  const payload: MfaChallengePayload = {
+    userId,
+    purpose,
+    iat: now,
+    exp: now + ttlSeconds,
+  };
+  const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  const signature = crypto
+    .createHmac('sha256', MFA_CHALLENGE_KEY)
+    .update(encoded)
+    .digest('base64url');
+  return `${encoded}.${signature}`;
+}
+
+export function verifyMfaChallengeToken(
+  token: string | undefined | null
+): MfaChallengePayload | null {
+  if (!token || typeof token !== 'string') return null;
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [encoded, providedSig] = parts;
+
+  const expectedSig = crypto
+    .createHmac('sha256', MFA_CHALLENGE_KEY)
+    .update(encoded)
+    .digest('base64url');
+
+  const a = Buffer.from(providedSig, 'utf8');
+  const b = Buffer.from(expectedSig, 'utf8');
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    return null;
+  }
+
+  try {
+    const parsed = JSON.parse(
+      Buffer.from(encoded, 'base64url').toString('utf8')
+    ) as MfaChallengePayload;
+    const now = Math.floor(Date.now() / 1000);
+    if (
+      !parsed.userId ||
+      (parsed.purpose !== 'MFA_LOGIN' && parsed.purpose !== 'MFA_ENROLL') ||
+      !parsed.exp ||
+      parsed.exp < now
+    ) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
 export function toPublicUser(user: User): PublicUser {
-  const { passwordHash: _ignored, ...rest } = user;
+  const {
+    passwordHash: _ignoredHash,
+    mfaSecret: _ignoredSecret,
+    pendingMfaSecret: _ignoredPending,
+    lastTotpStep: _ignoredStep,
+    ...rest
+  } = user;
   return rest;
 }
 

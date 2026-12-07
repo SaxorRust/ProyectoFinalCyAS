@@ -25,7 +25,47 @@ export interface PublicUser {
   equiposAsignados: string[];
   vlanAsignada: number;
   mfaHabilitado: boolean;
+  mfaConfigurado?: boolean;
 }
+
+export interface DirectoryUser {
+  id: string;
+  nombre: string;
+  correo: string;
+  rol: Role;
+  departamento: string;
+  estado: 'ACTIVO' | 'DESHABILITADO';
+  fechaRegistro: string;
+  horarioPermitido?: { inicio: number; fin: number };
+  gruposAcademicos: string[];
+  equiposAsignados?: string[];
+  vlanAsignada?: number;
+  mfaHabilitado?: boolean;
+  mfaConfigurado?: boolean;
+}
+
+export interface SessionInfo {
+  userId: string;
+  rol: Role;
+  correo: string;
+  nombre: string;
+  mfaVerificado: boolean;
+  proveedor: 'LOCAL_FIRMADO' | 'MICROSOFT_ENTRA_ID' | string;
+  iat: number;
+  exp: number;
+}
+
+export interface RolePermissionItem {
+  operacion: Operation;
+  permiso: 'SI' | 'NO' | 'CONDICIONAL';
+  condicion?: string;
+  justificacion: string;
+}
+
+export type ResourceDefenseTier =
+  | 'PLATAFORMA_ACADEMICA'
+  | 'EQUIPO_LABORATORIO'
+  | 'INFRAESTRUCTURA_CRITICA';
 
 export interface Resource {
   id: string;
@@ -33,11 +73,13 @@ export interface Resource {
   tipo: 'EQUIPO_COMPUTO' | 'SERVIDOR' | 'SERVICIO_ACADEMICO' | 'DISPOSITIVO_RED' | 'APLICACION';
   departamento: string;
   clasificacion: 'PUBLICO' | 'ACADEMICO' | 'RESTRINGIDO' | 'CRITICO';
+  nivelDefensa?: ResourceDefenseTier;
   vlanId: number;
   grupoAcademicoId?: string;
   tecnicoAsignadoId?: string;
   estado: 'ACTIVO' | 'MANTENIMIENTO' | 'INACTIVO';
   descripcion: string;
+  puedeModificar?: boolean;
 }
 
 export interface IotDevice {

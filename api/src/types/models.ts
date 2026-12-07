@@ -51,11 +51,19 @@ export interface User {
   equiposAsignados: string[];
   vlanAsignada: number;
   mfaHabilitado: boolean;
+  /** Indica si el usuario completó el enrolamiento de su autenticador TOTP (RFC 6238) */
+  mfaConfigurado: boolean;
+  /** Secreto TOTP Base32 en servidor; jamás se devuelve en PublicUser ni respuestas públicas */
+  mfaSecret?: string;
+  /** Secreto TOTP pendiente de confirmación durante rotación/enrolamiento en perfil */
+  pendingMfaSecret?: string;
+  /** Última ventana de tiempo TOTP utilizada (protección anti-replay) */
+  lastTotpStep?: number;
   /** Hash SHA-256 con sal; nunca se almacena en texto plano ni se expone en respuestas */
   passwordHash: string;
 }
 
-export type PublicUser = Omit<User, 'passwordHash'>;
+export type PublicUser = Omit<User, 'passwordHash' | 'mfaSecret' | 'pendingMfaSecret' | 'lastTotpStep'>;
 
 export type ResourceType =
   | 'EQUIPO_COMPUTO'
@@ -70,12 +78,18 @@ export type ResourceClassification =
   | 'RESTRINGIDO'
   | 'CRITICO';
 
+export type ResourceDefenseTier =
+  | 'PLATAFORMA_ACADEMICA'
+  | 'EQUIPO_LABORATORIO'
+  | 'INFRAESTRUCTURA_CRITICA';
+
 export interface Resource {
   id: string;
   nombre: string;
   tipo: ResourceType;
   departamento: string;
   clasificacion: ResourceClassification;
+  nivelDefensa?: ResourceDefenseTier;
   vlanId: number;
   grupoAcademicoId?: string;
   tecnicoAsignadoId?: string;

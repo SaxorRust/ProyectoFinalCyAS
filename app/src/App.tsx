@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Activity,
   Cpu,
@@ -11,12 +11,15 @@ import {
   Server,
   Shield,
   ShieldCheck,
+  UserCircle2,
   Users,
 } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { apiFetch } from './services/api';
+import { Role } from './types/models';
 import { LoginPage } from './pages/LoginPage';
 import { DashboardPage } from './pages/DashboardPage';
+import { ProfilePage } from './pages/ProfilePage';
 import { UsersPage } from './pages/UsersPage';
 import { ResourcesPage } from './pages/ResourcesPage';
 import { PoliciesPage } from './pages/PoliciesPage';
@@ -25,8 +28,9 @@ import { AuditPage } from './pages/AuditPage';
 import { NetworkPage } from './pages/NetworkPage';
 import { IotPage } from './pages/IotPage';
 
-type ViewKey =
+export type ViewKey =
   | 'dashboard'
+  | 'profile'
   | 'users'
   | 'resources'
   | 'policies'
@@ -35,21 +39,68 @@ type ViewKey =
   | 'network'
   | 'iot';
 
-const NAV_ITEMS: Array<{ key: ViewKey; label: string; icon: React.ElementType }> = [
-  { key: 'dashboard', label: 'Panel principal', icon: LayoutDashboard },
-  { key: 'users', label: 'Usuarios', icon: Users },
-  { key: 'resources', label: 'Recursos', icon: Server },
-  { key: 'policies', label: 'Políticas', icon: Shield },
-  { key: 'requests', label: 'Solicitudes', icon: Send },
-  { key: 'audit', label: 'Auditoría', icon: FileSearch },
-  { key: 'network', label: 'Red y ACL', icon: Network },
-  { key: 'iot', label: 'Dispositivos IoT', icon: Cpu },
+interface NavItem {
+  key: ViewKey;
+  label: string;
+  professorLabel?: string;
+  icon: React.ElementType;
+  allowedRoles: Role[];
+}
+
+const ALL_ROLES: Role[] = ['ADMINISTRADOR', 'PROFESOR', 'TECNICO', 'ESTUDIANTE', 'AUDITOR'];
+
+const NAV_ITEMS: NavItem[] = [
+  { key: 'dashboard', label: 'Panel principal', icon: LayoutDashboard, allowedRoles: ALL_ROLES },
+  { key: 'profile', label: 'Mi perfil', icon: UserCircle2, allowedRoles: ALL_ROLES },
+  {
+    key: 'users',
+    label: 'Usuarios',
+    professorLabel: 'Mis grupos',
+    icon: Users,
+    allowedRoles: ['ADMINISTRADOR', 'AUDITOR', 'PROFESOR'],
+  },
+  { key: 'resources', label: 'Recursos', icon: Server, allowedRoles: ALL_ROLES },
+  {
+    key: 'iot',
+    label: 'Dispositivos IoT',
+    icon: Cpu,
+    allowedRoles: ['ADMINISTRADOR', 'AUDITOR', 'PROFESOR', 'TECNICO'],
+  },
+  {
+    key: 'network',
+    label: 'Red y ACL',
+    icon: Network,
+    allowedRoles: ['ADMINISTRADOR', 'AUDITOR', 'TECNICO'],
+  },
+  {
+    key: 'policies',
+    label: 'Políticas',
+    icon: Shield,
+    allowedRoles: ['ADMINISTRADOR', 'AUDITOR'],
+  },
+  {
+    key: 'requests',
+    label: 'Solicitudes',
+    icon: Send,
+    allowedRoles: ['ADMINISTRADOR', 'AUDITOR'],
+  },
+  {
+    key: 'audit',
+    label: 'Auditoría',
+    icon: FileSearch,
+    allowedRoles: ['ADMINISTRADOR', 'AUDITOR'],
+  },
 ];
 
 const Shell: React.FC = () => {
   const { user, mfaVerificado, proveedor, loading, logout } = useAuth();
   const [activeView, setActiveView] = useState<ViewKey>('dashboard');
   const [resetNotice, setResetNotice] = useState<string | null>(null);
+
+  const visibleNavItems = useMemo(() => {
+    if (!user) return [];
+    return NAV_ITEMS.filter((item) => item.allowedRoles.includes(user.rol));
+  }, [user]);
 
   if (loading) {
     return (
@@ -63,6 +114,10 @@ const Shell: React.FC = () => {
   if (!user) {
     return <LoginPage />;
   }
+
+  const effectiveView: ViewKey = visibleNavItems.some((item) => item.key === activeView)
+    ? activeView
+    : 'dashboard';
 
   const handleReset = async () => {
     const res = await apiFetch<{ message?: string }>('/reset', { method: 'POST' });
@@ -83,14 +138,18 @@ const Shell: React.FC = () => {
             </div>
             <div>
               <div className="text-sm font-bold leading-tight">CyAS Platform</div>
-              <div className="text-[10px] text-slate-400">BUAP FCC · Azure</div>
+              <div className="text-[10px] text-slate-400">BUAP FCC · Control de Acceso</div>
             </div>
           </div>
 
           <nav className="mt-5 flex gap-1 overflow-x-auto lg:flex-col">
-            {NAV_ITEMS.map((item) => {
+            {visibleNavItems.map((item) => {
               const Icon = item.icon;
-              const active = activeView === item.key;
+              const active = effectiveView === item.key;
+              const label =
+                user.rol === 'PROFESOR' && item.professorLabel
+                  ? item.professorLabel
+                  : item.label;
               return (
                 <button
                   key={item.key}
@@ -102,7 +161,7 @@ const Shell: React.FC = () => {
                   }`}
                 >
                   <Icon className="h-4 w-4" />
-                  <span>{item.label}</span>
+                  <span>{label}</span>
                 </button>
               );
             })}
@@ -110,16 +169,29 @@ const Shell: React.FC = () => {
         </div>
 
         <div className="mt-4 hidden border-t border-slate-800 pt-4 lg:block">
-          <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3 text-xs">
+          <button
+            type="button"
+            onClick={() => setActiveView('profile')}
+            className="w-full rounded-xl border border-slate-800 bg-slate-950/70 p-3 text-left text-xs transition hover:border-indigo-500/50"
+            title="Ver información completa de mi perfil"
+          >
             <div className="font-semibold text-slate-100">{user.nombre}</div>
-            <div className="mt-0.5 font-mono text-[11px] text-indigo-300">{user.rol}</div>
+            <div className="mt-0.5 flex items-center justify-between gap-2">
+              <span className="font-mono text-[11px] text-indigo-300">{user.rol}</span>
+              <span className="font-mono text-[10px] text-slate-500">{user.id}</span>
+            </div>
             <div className="mt-1 text-[10px] text-slate-400">
               Depto: {user.departamento} · VLAN {user.vlanAsignada}
             </div>
+            {user.gruposAcademicos.length > 0 && (
+              <div className="mt-1 font-mono text-[10px] text-sky-300">
+                Grupos: {user.gruposAcademicos.join(', ')}
+              </div>
+            )}
             <div className="mt-1 text-[10px] text-emerald-400">
-              {mfaVerificado ? 'MFA verificado' : 'Sesión estándar'} · {proveedor}
+              {mfaVerificado ? 'TOTP verificado' : 'Sesión estándar'} · {proveedor}
             </div>
-          </div>
+          </button>
 
           <div className="mt-3 flex flex-col gap-2">
             {user.rol === 'ADMINISTRADOR' && (
@@ -131,7 +203,10 @@ const Shell: React.FC = () => {
               </button>
             )}
             <button
-              onClick={() => void logout()}
+              onClick={() => {
+                setActiveView('dashboard');
+                void logout();
+              }}
               className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-rose-500/30 bg-rose-950/40 px-3 py-1.5 text-xs font-medium text-rose-200 hover:bg-rose-900/40"
             >
               <LogOut className="h-3.5 w-3.5" /> Cerrar sesión
@@ -145,12 +220,20 @@ const Shell: React.FC = () => {
         <div className="mx-auto max-w-6xl">
           {/* Header móvil */}
           <div className="mb-4 flex items-center justify-between rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-2 text-xs lg:hidden">
-            <div>
+            <button
+              type="button"
+              onClick={() => setActiveView('profile')}
+              className="text-left"
+            >
               <span className="font-semibold">{user.nombre}</span>{' '}
               <span className="font-mono text-indigo-300">({user.rol})</span>
-            </div>
+              <span className="ml-1.5 font-mono text-[10px] text-slate-400">{user.id}</span>
+            </button>
             <button
-              onClick={() => void logout()}
+              onClick={() => {
+                setActiveView('dashboard');
+                void logout();
+              }}
               className="flex items-center gap-1 text-rose-300"
             >
               <LogOut className="h-3.5 w-3.5" /> Salir
@@ -163,14 +246,17 @@ const Shell: React.FC = () => {
             </div>
           )}
 
-          {activeView === 'dashboard' && <DashboardPage />}
-          {activeView === 'users' && <UsersPage />}
-          {activeView === 'resources' && <ResourcesPage />}
-          {activeView === 'policies' && <PoliciesPage />}
-          {activeView === 'requests' && <RequestsPage />}
-          {activeView === 'audit' && <AuditPage />}
-          {activeView === 'network' && <NetworkPage />}
-          {activeView === 'iot' && <IotPage />}
+          {effectiveView === 'dashboard' && (
+            <DashboardPage onNavigate={(v) => setActiveView(v)} />
+          )}
+          {effectiveView === 'profile' && <ProfilePage />}
+          {effectiveView === 'users' && <UsersPage />}
+          {effectiveView === 'resources' && <ResourcesPage />}
+          {effectiveView === 'policies' && <PoliciesPage />}
+          {effectiveView === 'requests' && <RequestsPage />}
+          {effectiveView === 'audit' && <AuditPage />}
+          {effectiveView === 'network' && <NetworkPage />}
+          {effectiveView === 'iot' && <IotPage />}
         </div>
       </main>
     </div>

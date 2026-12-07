@@ -1,15 +1,21 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Check, Pencil, Power, Shield, ShieldAlert, Trash2, UserPlus, X } from 'lucide-react';
+import { Check, Pencil, Power, Shield, Trash2, UserPlus, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { apiFetch } from '../services/api';
-import { AuthorizationDecision, Operation, PublicUser, RbacMatrix, Role } from '../types/models';
+import {
+  AuthorizationDecision,
+  DirectoryUser,
+  Operation,
+  RbacMatrix,
+  Role,
+} from '../types/models';
 import { DecisionBanner } from '../components/DecisionBanner';
 
 const ROLES: Role[] = ['ADMINISTRADOR', 'PROFESOR', 'TECNICO', 'ESTUDIANTE', 'AUDITOR'];
 
 export const UsersPage: React.FC = () => {
   const { user: currentUser } = useAuth();
-  const [users, setUsers] = useState<PublicUser[]>([]);
+  const [users, setUsers] = useState<DirectoryUser[]>([]);
   const [rbacMatrix, setRbacMatrix] = useState<RbacMatrix | null>(null);
   const [selectedRole, setSelectedRole] = useState<Role>(currentUser?.rol ?? 'ESTUDIANTE');
   const [error, setError] = useState<string | null>(null);
@@ -26,31 +32,25 @@ export const UsersPage: React.FC = () => {
   const [editMfaHabilitado, setEditMfaHabilitado] = useState(false);
 
   const isAdmin = currentUser?.rol === 'ADMINISTRADOR';
+  const isPrivileged =
+    currentUser?.rol === 'ADMINISTRADOR' || currentUser?.rol === 'AUDITOR';
 
   const loadUsers = useCallback(async () => {
     setError(null);
     const res = await apiFetch<{
-      users?: PublicUser[];
+      users?: DirectoryUser[];
       rbacMatrix?: RbacMatrix;
       error?: string;
       decision?: AuthorizationDecision;
     }>('/users');
     if (res.ok && res.data.users) {
       setUsers(res.data.users);
-      if (res.data.rbacMatrix) {
-        setRbacMatrix(res.data.rbacMatrix);
-      }
+      setRbacMatrix(res.data.rbacMatrix ?? null);
     } else {
       setUsers([]);
+      setRbacMatrix(null);
       setError(res.data.error || 'Acceso denegado por el servidor.');
       if (res.data.decision) setDecision(res.data.decision);
-    }
-
-    if (!res.ok || !res.data.rbacMatrix) {
-      const policiesRes = await apiFetch<{ rbacMatrix?: RbacMatrix }>('/policies');
-      if (policiesRes.ok && policiesRes.data.rbacMatrix) {
-        setRbacMatrix(policiesRes.data.rbacMatrix);
-      }
     }
   }, []);
 
@@ -62,7 +62,7 @@ export const UsersPage: React.FC = () => {
     e.preventDefault();
     setDecision(null);
     setError(null);
-    const res = await apiFetch<{ user?: PublicUser; error?: string; decision?: AuthorizationDecision }>('/users', {
+    const res = await apiFetch<{ user?: DirectoryUser; error?: string; decision?: AuthorizationDecision }>('/users', {
       method: 'POST',
       body: { nombre, correo, rol, departamento },
     });
@@ -76,11 +76,11 @@ export const UsersPage: React.FC = () => {
     }
   };
 
-  const startEditing = (u: PublicUser) => {
+  const startEditing = (u: DirectoryUser) => {
     setEditingUserId(u.id);
     setEditNombre(u.nombre);
     setEditDepartamento(u.departamento);
-    setEditMfaHabilitado(u.mfaHabilitado);
+    setEditMfaHabilitado(Boolean(u.mfaHabilitado));
     setError(null);
     setDecision(null);
   };
@@ -115,7 +115,7 @@ export const UsersPage: React.FC = () => {
     }
   };
 
-  const handleToggleState = async (u: PublicUser) => {
+  const handleToggleState = async (u: DirectoryUser) => {
     setDecision(null);
     const nextState = u.estado === 'ACTIVO' ? 'DESHABILITADO' : 'ACTIVO';
     const res = await apiFetch<{ error?: string; decision?: AuthorizationDecision }>(`/users/${u.id}`, {
@@ -130,7 +130,7 @@ export const UsersPage: React.FC = () => {
     }
   };
 
-  const handleRoleChange = async (u: PublicUser, newRole: Role) => {
+  const handleRoleChange = async (u: DirectoryUser, newRole: Role) => {
     setDecision(null);
     const res = await apiFetch<{ error?: string; decision?: AuthorizationDecision }>(`/users/${u.id}`, {
       method: 'PATCH',
@@ -144,7 +144,7 @@ export const UsersPage: React.FC = () => {
     }
   };
 
-  const handleDelete = async (u: PublicUser) => {
+  const handleDelete = async (u: DirectoryUser) => {
     setDecision(null);
     const res = await apiFetch<{ error?: string; decision?: AuthorizationDecision }>(`/users/${u.id}`, {
       method: 'DELETE',
@@ -157,38 +157,19 @@ export const UsersPage: React.FC = () => {
     }
   };
 
-  const handleEscalationTest = async () => {
-    if (!currentUser) return;
-    setError(null);
-    const res = await apiFetch<{ error?: string; decision?: AuthorizationDecision }>(
-      `/users/${currentUser.id}`,
-      {
-        method: 'PATCH',
-        body: { rol: 'ADMINISTRADOR' },
-      }
-    );
-    if (res.data.decision) setDecision(res.data.decision);
-    if (!res.ok) setError(res.data.error || 'Escalamiento bloqueado por el servidor.');
-  };
-
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-bold">Módulo de identidades y usuarios (Parte 3)</h2>
-          <p className="text-sm text-slate-400">
-            Registro, consulta, modificación, activación/desactivación de cuentas, asignación y consulta de roles protegida en servidor.
-          </p>
-        </div>
-        {!isAdmin && (
-          <button
-            onClick={() => void handleEscalationTest()}
-            className="flex items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-950/40 px-3 py-2 text-xs font-semibold text-rose-200 hover:bg-rose-900/50"
-          >
-            <ShieldAlert className="h-4 w-4 text-rose-400" />
-            Probar escalamiento de privilegios (P14)
-          </button>
-        )}
+      <div>
+        <h2 className="text-xl font-bold">
+          {isPrivileged
+            ? 'Módulo de identidades y usuarios (Parte 3)'
+            : 'Integrantes de mis grupos académicos (ReBAC-01)'}
+        </h2>
+        <p className="text-sm text-slate-400">
+          {isPrivileged
+            ? 'Registro, consulta, modificación, activación/desactivación de cuentas, asignación y consulta de roles protegida en servidor.'
+            : 'Directorio acotado únicamente a tu perfil y al alumnado inscrito en tus grupos académicos, sin exponer atributos de seguridad ajenos.'}
+        </p>
       </div>
 
       <DecisionBanner decision={decision} />
@@ -255,7 +236,9 @@ export const UsersPage: React.FC = () => {
       )}
 
       <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-5">
-        <h3 className="text-sm font-semibold text-slate-200">Directorio visible para tu perfil ({currentUser?.rol})</h3>
+        <h3 className="text-sm font-semibold text-slate-200">
+          Directorio visible para tu perfil ({currentUser?.rol})
+        </h3>
         <div className="mt-3 overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="border-b border-slate-800 text-slate-400">
@@ -264,8 +247,14 @@ export const UsersPage: React.FC = () => {
                 <th className="py-2 pr-3">Nombre / Correo</th>
                 <th className="py-2 pr-3">Rol</th>
                 <th className="py-2 pr-3">Departamento</th>
-                <th className="py-2 pr-3">VLAN / Horario</th>
-                <th className="py-2 pr-3">Registro / MFA</th>
+                {isPrivileged ? (
+                  <>
+                    <th className="py-2 pr-3">VLAN / Horario</th>
+                    <th className="py-2 pr-3">Registro / MFA</th>
+                  </>
+                ) : (
+                  <th className="py-2 pr-3">Grupos académicos</th>
+                )}
                 <th className="py-2 pr-3">Estado</th>
                 {isAdmin && <th className="py-2">Acciones admin</th>}
               </tr>
@@ -323,28 +312,38 @@ export const UsersPage: React.FC = () => {
                         u.departamento
                       )}
                     </td>
-                    <td className="py-2.5 pr-3 font-mono text-[11px] text-slate-400">
-                      VLAN {u.vlanAsignada} · {u.horarioPermitido.inicio}:00–{u.horarioPermitido.fin}:00
-                    </td>
-                    <td className="py-2.5 pr-3 text-[11px] text-slate-300">
-                      <div className="font-mono text-slate-400">
-                        {new Date(u.fechaRegistro).toLocaleDateString()}
-                      </div>
-                      {isEditing ? (
-                        <label className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-300">
-                          <input
-                            type="checkbox"
-                            checked={editMfaHabilitado}
-                            onChange={(e) => setEditMfaHabilitado(e.target.checked)}
-                          />
-                          MFA activo
-                        </label>
-                      ) : (
-                        <div className="text-[10px] text-slate-400">
-                          MFA: {u.mfaHabilitado ? 'Activo' : 'No'}
-                        </div>
-                      )}
-                    </td>
+                    {isPrivileged ? (
+                      <>
+                        <td className="py-2.5 pr-3 font-mono text-[11px] text-slate-400">
+                          {typeof u.vlanAsignada === 'number' && u.horarioPermitido
+                            ? `VLAN ${u.vlanAsignada} · ${u.horarioPermitido.inicio}:00–${u.horarioPermitido.fin}:00`
+                            : '—'}
+                        </td>
+                        <td className="py-2.5 pr-3 text-[11px] text-slate-300">
+                          <div className="font-mono text-slate-400">
+                            {new Date(u.fechaRegistro).toLocaleDateString()}
+                          </div>
+                          {isEditing ? (
+                            <label className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-300">
+                              <input
+                                type="checkbox"
+                                checked={editMfaHabilitado}
+                                onChange={(e) => setEditMfaHabilitado(e.target.checked)}
+                              />
+                              MFA activo
+                            </label>
+                          ) : (
+                            <div className="text-[10px] text-slate-400">
+                              MFA: {u.mfaHabilitado ? (u.mfaConfigurado ? 'TOTP Enrolado' : 'Pendiente QR') : 'No'}
+                            </div>
+                          )}
+                        </td>
+                      </>
+                    ) : (
+                      <td className="py-2.5 pr-3 font-mono text-[11px] text-indigo-300">
+                        {u.gruposAcademicos.length > 0 ? u.gruposAcademicos.join(', ') : '—'}
+                      </td>
+                    )}
                     <td className="py-2.5 pr-3">
                       <span
                         className={`rounded px-2 py-0.5 text-[11px] font-semibold ${
@@ -411,7 +410,7 @@ export const UsersPage: React.FC = () => {
               })}
               {users.length === 0 && (
                 <tr>
-                  <td colSpan={isAdmin ? 8 : 7} className="py-6 text-center text-slate-400">
+                  <td colSpan={isAdmin ? 8 : isPrivileged ? 7 : 6} className="py-6 text-center text-slate-400">
                     Sin usuarios visibles para este rol.
                   </td>
                 </tr>
@@ -421,8 +420,8 @@ export const UsersPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Consulta de permisos asociados a cada rol (Parte 3) */}
-      {rbacMatrix && (
+      {/* Consulta de permisos asociados a cada rol: visible únicamente para ADMINISTRADOR y AUDITOR */}
+      {isPrivileged && rbacMatrix && (
         <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>

@@ -23,6 +23,11 @@ import {
   createSeedVlans,
 } from './seedData';
 
+export interface LoginAttemptBucket {
+  count: number;
+  resetAt: number;
+}
+
 export interface PlatformState {
   users: User[];
   resources: Resource[];
@@ -35,6 +40,8 @@ export interface PlatformState {
   /** Bitácora solo-anexar (append-only): jamás se exponen mutaciones destructivas */
   auditLog: AuditEvent[];
   auditCounter: number;
+  /** Control de intentos fallidos de inicio de sesión (mitigación fuerza bruta) */
+  loginAttempts: Record<string, LoginAttemptBucket>;
 }
 
 function buildInitialState(): PlatformState {
@@ -50,6 +57,7 @@ function buildInitialState(): PlatformState {
     rebacPolicies: createSeedRebacPolicies(),
     auditLog,
     auditCounter: auditLog.length,
+    loginAttempts: {},
   };
 }
 

@@ -77,70 +77,34 @@ Servidor unificado Node.js 22 (api/src/server.ts)
 
 ## 4. Guía de uso y funcionalidades por vista
 
-### 4.0 Inicio de sesión y verificación MFA (`LoginPage.tsx`)
-1. Selecciona cualquiera de las cuentas ficticias en el panel derecho o escribe su correo y contraseña (`LabDemo#2026`).
-2. Si el perfil tiene `mfaHabilitado = true` (Administrador, Profesor, Técnico, Auditor), el servidor responde `mfaRequired: true` y solicita el código TOTP simulado **`482910`**.
-   - Código erróneo → `HTTP 401` (`AUTH-MFA-FAILED`), no se emite token y el intento queda en auditoría.
-   - Cuenta `DESHABILITADO` (`usr-stud-02`) → `HTTP 403` (`ABAC-01-DISABLED`).
-3. También incluye el botón **"Iniciar con Microsoft Entra ID"** (`/.auth/login/aad`), documentando la limitación de tenant institucional en *Azure for Students*.
-4. El token emitido (`payloadBase64Url.firmaBase64Url` HMAC-SHA-256) se guarda en `sessionStorage` (`cyas_session_token`).
+### 4.0 Inicio de sesión y verificación MFA TOTP RFC 6238 (`LoginPage.tsx`)
+1. El formulario inicia vacío (sin contraseñas prellenadas en el DOM ni lista pública de cuentas, evitando enumeración de usuarios OWASP A07).
+2. Si el perfil tiene `mfaHabilitado = true` (`ADMINISTRADOR`, `PROFESOR`, `TECNICO`, `AUDITOR`), el servidor emite un `challengeToken` temporal y solicita un código **TOTP real (RFC 6238, 6 dígitos, ventana de 30 s, protección anti-replay)**:
+   - En el primer acceso (`mfaConfigurado = false`), despliega un código QR (`otpauth://totp/...`) y clave manual Base32 una sola vez para vincular Microsoft Authenticator, Google Authenticator o Authy.
+   - En accesos posteriores (`mfaConfigurado = true`), el secreto jamás vuelve a exponerse y solo se solicita el código dinámico de 6 dígitos.
+   - Código erróneo o reutilizado → `HTTP 401` (`AUTH-MFA-FAILED` / `AUTH-MFA-REPLAY`); cuenta `DESHABILITADO` → `HTTP 403` (`ABAC-01-DISABLED`).
+3. También incluye el botón **"Iniciar con Microsoft Entra ID"** (`/.auth/login/aad`).
+4. El token emitido (`payloadBase64Url.firmaBase64Url` HMAC-SHA-256) se guarda en `sessionStorage` (`cyas_session_token`). La carga inicial consulta `GET /api/auth/session` (`200 OK`) evitando errores `401` espurios en consola.
 
-### 4.1 Panel principal (`DashboardPage.tsx`)
-- Muestra 6 tarjetas de resumen en tiempo real: identidades activas, recursos protegidos, dispositivos IoT activos, segmentos VLAN/ACL, eventos permitidos y eventos denegados.
-- Lista los 6 eventos más recientes de auditoría.
-- Ejecuta y visualiza la suite automatizada de **15 casos de prueba (`P01–P15`)** en el servidor (`GET /api/tests`, `RF11`), con botón **Re-ejecutar P01–P15** y exportación directa en **JSON** y **CSV** (`RF12`).
+### 4.1 Panel principal (`DashboardPage.tsx`) y Mi perfil (`ProfilePage.tsx`)
+- **Panel principal:** Muestra una tarjeta explícita de identidad del usuario activo y métricas/actividad acotadas por rol (`scope: GLOBAL` + suite `P01–P15` únicamente para `ADMINISTRADOR` y `AUDITOR`; `scope: PERSONAL` sin conteos globales de infraestructura ni usuarios para el resto).
+- **Mi perfil (`ProfilePage.tsx`):** Pantalla dedicada donde cada usuario constata su ID (`usr-...`), nombre, correo, rol, estado, departamento, VLAN asignada, ventana horaria (`ABAC-03`), **grupos académicos (`ReBAC-01`)**, **equipos asignados (`ReBAC-02`)**, metadatos de sesión, configuración/rotación de autenticador **TOTP RFC 6238** y únicamente sus propios permisos efectivos.
 
 ### 4.2 Usuarios e identidades (`UsersPage.tsx`)
 - **Visibilidad acotada en servidor (`GET /api/users`):**
-  - `ADMINISTRADOR` y `AUDITOR`: visualizan todas las identidades.
-  - `PROFESOR`: visualiza su propia cuenta y alumnos de sus grupos académicos (`ReBAC-01`).
-  - `ESTUDIANTE`: visualiza únicamente su propio perfil.
-  - `TECNICO`: recibe `HTTP 403` (`RBAC-DENY`), verificando mínimo privilegio.
-- **Atributos mostrados:** ID, nombre, correo, rol, departamento, VLAN, horario permitido, fecha de registro (`fechaRegistro`), estado de MFA y estado de la cuenta (`ACTIVO`/`DESHABILITADO`).
-- **Funciones administrativas (solo `ADMINISTRADOR`):**
-  - Registrar nuevas identidades (`POST /api/users`).
-  - Editar información existente inline (`nombre`, `departamento`, `mfaHabilitado`) mediante el icono de lápiz (`PATCH /api/users/:id`).
-  - Cambiar rol inline, activar/desactivar cuenta (`Power`) o eliminar cuentas distintas a la propia (`DELETE /api/users/:id`).
-- **Consulta de permisos por rol:** Tarjeta inferior que permite inspeccionar las 10 operaciones y justificaciones RBAC para cualquiera de los 5 perfiles.
-- **Prueba negativa integrada (`P14`):** Para perfiles no administradores aparece el botón **"Probar escalamiento de privilegios (P14)"**, que intenta enviar `PATCH /api/users/:id` con `{ rol: "ADMINISTRADOR" }` y muestra el bloqueo real `HTTP 403` del servidor.
+  - `ADMINISTRADOR` y `AUDITOR`: visualizan todas las identidades y la matriz RBAC global.
+  - `PROFESOR` (vista **Mis grupos**): visualiza su perfil y datos académicos mínimos del alumnado de sus grupos (`ReBAC-01`), sin matriz global ni atributos MFA/VLAN ajenos.
+  - `ESTUDIANTE` y `TECNICO`: no ven este módulo en navegación (`ESTUDIANTE` consulta su identidad en **Mi perfil**; `TECNICO` recibe `HTTP 403 RBAC-DENY` en API).
 
 ### 4.3 Recursos protegidos (`ResourcesPage.tsx`)
-- Lista los 6 recursos base (`RES-SRV-ACAD`, `RES-LAB-REDES`, `RES-PC-LAB01`, `RES-PC-LAB02`, `RES-SRV-ADMIN`, `RES-SW-CORE`) con su tipo, VLAN, clasificación (`PUBLICO`, `ACADEMICO`, `RESTRINGIDO`, `CRITICO`), grupo académico y técnico asignado.
-- Solo el `ADMINISTRADOR` ve el formulario de alta de nuevos recursos (`POST /api/resources`).
-- Incluye selector de **"Hora simulada (ABAC-03)"** (`0–23`) para demostrar cómo un técnico puede modificar `RES-PC-LAB01` a las `11:00` (`P03` permitido), pero es bloqueado a las `23:00` (`P13` denegado por `ABAC-03-SCHEDULE`) o al intentar modificar `RES-PC-LAB02` (`P04` denegado por `ReBAC-02-UNASSIGNED`).
+- Clasificación explícita por nivel de defensa: **Plataforma académica** (`RES-SRV-ACAD`, `RES-LAB-REDES` en VLAN 50), **Equipo de laboratorio** (`RES-PC-LAB01`, `RES-PC-LAB02`) e **Infraestructura crítica** (`RES-SRV-ADMIN`, `RES-SW-CORE` en VLAN 10).
+- **Visibilidad acotada por rol (`GET /api/resources`):** Los perfiles no administrativos jamás reciben inventario ni metadatos de servidores críticos ni de grupos o técnicos ajenos.
+- El docente (`PROFESOR`) gestiona su propia plataforma académica vía HTTPS (`VLAN 20 → VLAN 50`, `ACL-04` + `ReBAC-01`), mientras que grupos ajenos (`ReBAC-01-GROUP`) y servidores críticos (`ABAC-02-CLASS`) siguen estrictamente bloqueados en servidor.
 
-### 4.4 Políticas RBAC, ABAC y ReBAC (`PoliciesPage.tsx`)
-- Presenta la matriz RBAC completa (`10 × 5`) indicando permisos `SI`, `NO` y `CONDICIONAL` con tooltip de justificación.
-- Muestra las 4 políticas ABAC (`ABAC-01` a `ABAC-04`) y las 2 políticas ReBAC (`ReBAC-01`, `ReBAC-02`).
-- Solo el `ADMINISTRADOR` puede activar o desactivar políticas (`PATCH /api/policies`).
-- Para perfiles sin privilegios incluye el botón **"Probar modificación no autorizada (P02)"**, que demuestra el rechazo `HTTP 403` desde el servidor.
-
-### 4.5 Simulador de solicitudes — Motor PDP (`RequestsPage.tsx`)
-- Permite evaluar cualquier combinación de identidad (administrador puede impersonar cuentas de prueba o activar **"Simular usuario sin sesión (P11)"**), recurso (incluyendo `RES-INEXISTENTE-999`), operación, hora (`0–23`), VLAN origen/destino, puerto y bandera `dispositivoConfiable`.
-- Incluye botones de carga rápida para los escenarios `P01`, `P03`, `P04`, `P07`, `P11`, `P12`, `P13` y `P15`.
-- Muestra el componente `DecisionBanner` con decisión (`PERMITIDO` / `DENEGADO`), `reglaId` detonante y el desglose capa por capa (`AUTENTICACION`, `RECURSO`, `RBAC`, `ABAC`, `ACL`, `ReBAC`).
-
-### 4.6 Auditoría inmutable (`AuditPage.tsx`)
-- Registra automáticamente los **8 tipos de evento**: `INICIO_SESION`, `CIERRE_SESION`, `ACCESO_PERMITIDO`, `ACCESO_DENEGADO`, `MODIFICACION_ROLES`, `MODIFICACION_POLITICAS`, `MODIFICACION_DISPOSITIVOS` e `INTENTO_ADMIN_NO_AUTORIZADO`.
-- **Filtros combinables (`GET /api/audit`):** usuario, rol (`ADMINISTRADOR`..`ANONIMO`), recurso, resultado (`PERMITIDO`/`DENEGADO`), tipo de evento, búsqueda por regla/operación/motivo (`busqueda`), rango de fechas (`Desde` / `Hasta` con zona horaria local), chips rápidos (`Todos`, `Solo denegados`, `Intentos admin no autorizados`, `Eventos de hoy`), contador de registros y botón `Limpiar`.
-- **Exportación (`RF12`):** Descarga de los eventos filtrados en **JSON** o **CSV** (con protección contra *CSV formula injection*).
-- **Protección de inmutabilidad (`P06`):** El botón **"Probar borrado de bitácora (P06)"** ejecuta `DELETE /api/audit`; el servidor responde `HTTP 403 (AUDIT-IMMUTABLE)` incluso para `AUDITOR` y `ADMINISTRADOR`, y anexa el intento fallido a la propia bitácora.
-
-### 4.7 Red y políticas ACL (`NetworkPage.tsx`)
-- Muestra los 5 segmentos lógicos: **VLAN 10** (Administración `10.10.0.0/24`), **VLAN 20** (Profesores `10.20.0.0/24`), **VLAN 30** (Estudiantes `10.30.0.0/24`), **VLAN 40** (IoT `10.40.0.0/24`) y **VLAN 50** (Servidores `10.50.0.0/24`).
-- Tabla de las 8 reglas ACL ordenadas por prioridad (`ACL-01` a `ACL-07` y `ACL-DEFAULT`).
-- Simulador de comunicación inter-VLAN (`POST /api/network/simulate`) con protocolo (`TCP`, `UDP`, `ICMP`), puerto y 4 accesos rápidos (`P08`, `P10`, Profesores→Servidores `443`, Estudiantes→Servidores SSH `22`).
-
-### 4.8 Dispositivos IoT (`IotPage.tsx`)
-- Representa los 3 dispositivos en VLAN 40:
-  - `IOT-LOCK-01` — Cerradura Electrónica Lab CC03 (nivel `ALTO`).
-  - `IOT-SENS-01` — Sensor de Acceso Biométrico/RFID (nivel `MEDIO`).
-  - `IOT-MON-01` — Equipo de Monitoreo Ambiental y Red (nivel `MEDIO`).
-- Permite ejecutar acciones (`ABRIR_CERRADURA`, `LEER_SENSOR`, `CONSULTAR_MONITOREO`, `ACTIVAR_DISPOSITIVO`).
-- Solo el `ADMINISTRADOR` puede:
-  - Ejecutar accesos rápidos de demostración de la Parte 7 (`P09`, estudiante intentando activar, modificación de permisos).
-  - Habilitar/deshabilitar dispositivos (`estado`) y alternar su bandera `confiable` (`ABAC-04`).
-  - Modificar los **roles permitidos** (`rolesPermitidos`) de cada dispositivo mediante botones toggle (`PATCH /api/iot/:id`, Prueba 4 de la Parte 7).
+### 4.4 Políticas, Solicitudes (PDP), Auditoría, Red/ACL e IoT
+- **Políticas (`PoliciesPage.tsx`), Solicitudes (`RequestsPage.tsx`) y Auditoría (`AuditPage.tsx`):** Restringidos en servidor (`403`) y navegación exclusivamente a `ADMINISTRADOR` y `AUDITOR` para prevenir descubrimiento interno (*insider reconnaissance*).
+- **Red y ACL (`NetworkPage.tsx`):** Accesible a `ADMINISTRADOR` y `AUDITOR` (VLAN 10–50 completa) y a `TECNICO` únicamente en segmentos operativos (ocultando VLAN 10 Administración); bloqueado (`403`) para `PROFESOR` y `ESTUDIANTE`.
+- **Dispositivos IoT (`IotPage.tsx`):** Cada rol solo recibe y opera los dispositivos autorizados para su perfil (`ESTUDIANTE` recibe `403` y no ve el módulo; `PROFESOR` no ve el sensor del rack de servidores `IOT-SENS-01`).
 
 ---
 
@@ -150,30 +114,32 @@ Todas las respuestas JSON incluyen cabeceras de seguridad (`X-Content-Type-Optio
 
 | Método | Ruta | Autenticación / Operación RBAC | Descripción y códigos relevantes |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/health` | Pública | Estado de salud del servicio (`200 OK`, `{"ok":true,...}`). |
-| `GET` | `/api/auth/profiles` | Pública | Lista cuentas ficticias de demo sin `passwordHash`. |
-| `POST` | `/api/auth/login` | Pública | Valida correo/contraseña y MFA (`482910`). Devuelve token HMAC-SHA256 (`200`), `mfaRequired` (`200`), `401` o `403` (`ABAC-01-DISABLED`). |
+| `GET` | `/api/health` | Pública | Estado de salud del servicio (`200 OK`, `totpStandard: "RFC-6238"`). |
+| `GET` | `/api/auth/session` | Pública (no intrusiva) | Verifica sesión activa sin emitir `401` en carga inicial (`200 { authenticated }`). |
+| `POST` | `/api/auth/login` | Pública (con rate limit) | Valida credenciales + reto **TOTP RFC 6238** con enrolamiento QR en primer acceso y anti-replay (`200` / `401` / `403` / `429`). |
 | `POST` | `/api/auth/logout` | Opcional | Registra evento `CIERRE_SESION` si existe sesión válida (`200`). |
-| `GET` | `/api/auth/me` | Sesión activa | Devuelve usuario público y metadata de sesión (`200` / `401`). |
-| `GET` | `/api/dashboard` | Sesión activa | Métricas agregadas y 6 eventos recientes (`200` / `401`). |
-| `GET` | `/api/users` | `CONSULTAR_USUARIOS` | Lista usuarios acotados según rol (`ReBAC-01` / `Self`) y matriz RBAC (`200` / `403`). |
+| `GET` | `/api/auth/me` | Sesión activa | Devuelve usuario público, metadata de sesión y permisos propios (`200` / `401`). |
+| `POST` | `/api/profile/mfa/setup` | Sesión activa | Inicia enrolamiento o rotación de secreto TOTP RFC 6238 (`200` / `401`). |
+| `POST` | `/api/profile/mfa/confirm` | Sesión activa | Valida código TOTP de 6 dígitos y confirma el nuevo autenticador (`200` / `400` / `401`). |
+| `GET` | `/api/dashboard` | Sesión activa | Métricas globales (`Admin`/`Auditor`) o personales acotadas (`Profesor`/`Técnico`/`Estudiante`) (`200` / `401`). |
+| `GET` | `/api/users` | `CONSULTAR_USUARIOS` | Lista usuarios acotados y minimizados según rol (`200` / `403`). |
 | `POST` | `/api/users` | `CREAR_USUARIOS` (Admin) | Crea nueva identidad (`201` / `400` / `403` / `409`). |
 | `PATCH` | `/api/users/:id` | `MODIFICAR_USUARIOS` (Admin) | Actualiza `nombre`, `departamento`, `estado`, `rol`, `mfaHabilitado` (`200` / `403` / `404`). |
 | `DELETE` | `/api/users/:id` | `ELIMINAR_USUARIOS` (Admin) | Elimina otra identidad distinta a la propia (`200` / `400` / `403` / `404`). |
-| `GET` | `/api/resources` | Sesión activa | Lista los recursos protegidos registrados (`200` / `401`). |
-| `POST` | `/api/resources` | `MODIFICAR_RECURSOS` (Admin) | Registra nuevo recurso protegido validando tipo, clasificación y VLAN (`201` / `400` / `403`). |
-| `PATCH` | `/api/resources/:id` | `MODIFICAR_RECURSOS` (Admin/Prof/Téc) | Modifica `estado`/`descripcion` pasando por PEP+PDP (`ABAC-03`, `ReBAC-01/02`) (`200` / `403` / `404`). |
-| `GET` | `/api/policies` | Sesión activa | Devuelve `rbacMatrix`, `abacPolicies` y `rebacPolicies` (`200` / `401`). |
+| `GET` | `/api/resources` | Sesión activa | Lista únicamente los recursos autorizados para el rol/grupo/técnico (`200` / `401`). |
+| `POST` | `/api/resources` | `MODIFICAR_RECURSOS` (Admin) | Registra nuevo recurso protegido con nivel de defensa (`201` / `400` / `403`). |
+| `PATCH` | `/api/resources/:id` | `MODIFICAR_RECURSOS` (Admin/Prof/Téc) | Modifica `estado`/`descripcion` pasando por PEP+PDP (`ACL-04/08`, `ABAC-02/03`, `ReBAC-01/02`) (`200` / `403` / `404`). |
+| `GET` | `/api/policies` | Admin / Auditor | Devuelve `rbacMatrix`, `abacPolicies` y `rebacPolicies` (`200` / `403`). |
 | `PATCH` | `/api/policies` | `MODIFICAR_POLITICAS` (Admin) | Activa/desactiva ABAC/ReBAC o edita celda RBAC validando `Object.hasOwn` (`200` / `400` / `403` / `404`). |
 | `POST` | `/api/evaluate` | Sesión o anónimo simulado | Evalúa solicitud completa en el PDP y registra evento en auditoría (`200` / `400`). |
-| `GET` | `/api/iot` | Sesión activa | Lista dispositivos IoT simulados en VLAN 40 (`200` / `401`). |
+| `GET` | `/api/iot` | Admin/Auditor/Prof/Téc | Lista dispositivos IoT visibles para el perfil (`403` para `ESTUDIANTE`). |
 | `POST` | `/api/iot/:id/action` | Sesión o simulación Admin | Ejecuta operación IoT evaluada en `evaluateIotOperation` (`200` permitido / `403` denegado). |
 | `PATCH` | `/api/iot/:id` | `ADMINISTRAR_DISPOSITIVOS` | Cambia `estado`/`confiable` (Admin/Técnico asignado en horario) o `rolesPermitidos` (solo Admin) (`200` / `403` / `404`). |
-| `GET` | `/api/network` | Sesión activa | Devuelve segmentos VLAN 10–50 y reglas ACL (`200` / `401`). |
-| `POST` | `/api/network/simulate` | Sesión activa | Evalúa comunicación inter-VLAN contra ACL y registra en auditoría (`200` / `400` / `401`). |
-| `GET` | `/api/audit` | `CONSULTAR_AUDITORIA` (Admin/Auditor) | Consulta bitácora con filtros `usuario`, `rol`, `recurso`, `resultado`, `tipoEvento`, `busqueda`, `fechaDesde`, `fechaHasta` (`200` / `403`). |
+| `GET` | `/api/network` | Admin / Auditor / Técnico | Devuelve segmentos VLAN y reglas ACL (ocultando VLAN 10 a `TECNICO`; `403` a `PROFESOR`/`ESTUDIANTE`). |
+| `POST` | `/api/network/simulate` | Admin / Auditor / Técnico | Evalúa comunicación inter-VLAN contra ACL y registra en auditoría (`200` / `400` / `403`). |
+| `GET` | `/api/audit` | `CONSULTAR_AUDITORIA` (Admin/Auditor) | Consulta bitácora con filtros combinables (`200` / `403`). |
 | `DELETE/PUT/PATCH` | `/api/audit*` | Bloqueado para todos | Siempre devuelve `403 AUDIT-IMMUTABLE` y registra el intento (`200` nunca). |
-| `GET` | `/api/tests` | Sesión activa | Ejecuta y devuelve la suite `P01–P15` (`200` / `401`). |
+| `GET` | `/api/tests` | Admin / Auditor | Ejecuta y devuelve la suite `P01–P15` (`200` / `403`). |
 | `POST` | `/api/reset` | `ADMINISTRADOR` | Restaura el estado inicial de demostración (`200` / `403`). |
 
 ---
@@ -182,8 +148,8 @@ Todas las respuestas JSON incluyen cabeceras de seguridad (`X-Content-Type-Optio
 
 | Aspecto | Implementación real en servidor | Simulación académica | Propuesta en producción |
 | :--- | :--- | :--- | :--- |
-| **Autorización** | PEP (`pep.ts`) + PDP 5 capas (`pdpEngine.ts`) en Node.js | — | Mantener PEP/PDP y desacoplar políticas en OPA / Azure API Management |
-| **Autenticación / MFA** | Tokens firmados HMAC-SHA256 + hash SHA-256 con sal | Código MFA TOTP fijo (`482910`) y Easy Auth opcional | Entra ID P1 + Conditional Access + Microsoft Authenticator / FIDO2 |
+| **Autorización** | PEP (`pep.ts`) + PDP 5 capas (`pdpEngine.ts`) + minimización de datos anti-insider | — | Mantener PEP/PDP y desacoplar políticas en OPA / Azure API Management |
+| **Autenticación / MFA** | Tokens firmados HMAC-SHA256 + hash SHA-256 con sal + **TOTP real RFC 6238** con QR y anti-replay | Contraseñas de laboratorio sembradas en memoria | Entra ID P1 + Conditional Access + Microsoft Authenticator / FIDO2 |
 | **Persistencia y Auditoría** | Inmutabilidad HTTP (`403 AUDIT-IMMUTABLE`) + export JSON/CSV | Almacén en memoria (`memoryStore.ts`) | Azure PostgreSQL + Azure Monitor / Storage WORM |
 | **Red e IoT** | Motor ACL ordenado (`aclEngine.ts`) + validación en servidor | Topología VLAN 10–50 y 3 dispositivos IoT en memoria | Switches administrables 802.1X, Azure NSGs/Firewall y Azure IoT Hub |
 

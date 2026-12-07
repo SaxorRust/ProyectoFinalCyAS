@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Shield, ShieldAlert } from 'lucide-react';
+import { Shield } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { apiFetch } from '../services/api';
 import { AbacPolicy, AuthorizationDecision, Operation, RbacMatrix, RebacPolicy, Role } from '../types/models';
@@ -46,14 +46,6 @@ export const PoliciesPage: React.FC = () => {
     }
   };
 
-  const testUnauthorizedPolicyEdit = async () => {
-    const res = await apiFetch<{ decision?: AuthorizationDecision }>('/policies', {
-      method: 'PATCH',
-      body: { type: 'ABAC', id: 'ABAC-02', activa: false },
-    });
-    if (res.data.decision) setDecision(res.data.decision);
-  };
-
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -64,13 +56,9 @@ export const PoliciesPage: React.FC = () => {
           </p>
         </div>
         {!isAdmin && (
-          <button
-            onClick={() => void testUnauthorizedPolicyEdit()}
-            className="flex items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-950/40 px-3 py-2 text-xs font-semibold text-rose-200 hover:bg-rose-900/50"
-          >
-            <ShieldAlert className="h-4 w-4 text-rose-400" />
-            Probar modificación no autorizada (P02)
-          </button>
+          <span className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-slate-300">
+            Modo solo lectura ({user?.rol})
+          </span>
         )}
       </div>
 

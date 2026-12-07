@@ -281,8 +281,34 @@ export function evaluateAccessRequest(
           recordAudit
         );
       }
-      if (user.rol === 'ESTUDIANTE' && resource.departamento !== user.departamento) {
+      if (
+        user.rol === 'ESTUDIANTE' &&
+        resource.departamento !== user.departamento
+      ) {
         const motivo = `ABAC-02 deniega acceso: el estudiante pertenece a '${user.departamento}', pero el recurso pertenece a '${resource.departamento}'.`;
+        capas.push({ capa: 'ABAC', estado: 'DENEGADO', reglaId: 'ABAC-02-DEPT', detalle: motivo });
+        return finalizeDecision(
+          {
+            decision: 'DENEGADO',
+            reglaId: 'ABAC-02-DEPT',
+            motivo,
+            identidadId: user.id,
+            identidadLabel: userLabel,
+            rol: user.rol,
+            recursoId: request.recursoId,
+            operacion: request.operacion,
+            timestamp,
+            capas,
+          },
+          recordAudit
+        );
+      }
+      if (
+        user.rol === 'PROFESOR' &&
+        !resource.grupoAcademicoId &&
+        resource.departamento !== user.departamento
+      ) {
+        const motivo = `ABAC-02 deniega acceso: el docente pertenece a '${user.departamento}', pero el recurso pertenece a '${resource.departamento}'.`;
         capas.push({ capa: 'ABAC', estado: 'DENEGADO', reglaId: 'ABAC-02-DEPT', detalle: motivo });
         return finalizeDecision(
           {
@@ -384,13 +410,25 @@ export function evaluateAccessRequest(
     const origenVlan = ctx.origenVlan ?? user.vlanAsignada;
     const destinoVlan = ctx.destinoVlan ?? resource?.vlanId ?? iotDevice?.vlanId;
     if (destinoVlan && origenVlan !== destinoVlan) {
-      const isAcademicHttps = request.operacion === 'CONSULTAR_RECURSOS' && destinoVlan === 50;
+      const isAcademicReadHttps =
+        request.operacion === 'CONSULTAR_RECURSOS' && destinoVlan === 50;
+      const isProfessorAcademicServiceHttps =
+        user.rol === 'PROFESOR' &&
+        (request.operacion === 'MODIFICAR_RECURSOS' ||
+          request.operacion === 'AUTORIZAR_SOLICITUDES') &&
+        origenVlan === 20 &&
+        destinoVlan === 50 &&
+        resource?.tipo === 'SERVICIO_ACADEMICO' &&
+        resource?.clasificacion === 'ACADEMICO';
       const isTechMaintenance =
         user.rol === 'TECNICO' &&
         (request.operacion === 'MODIFICAR_RECURSOS' || request.operacion === 'CONSULTAR_RECURSOS') &&
         origenVlan === 50 &&
         destinoVlan === 30;
-      const defaultPort = isAcademicHttps || isTechMaintenance ? '443' : ctx.puerto ?? 'ANY';
+      const defaultPort =
+        isAcademicReadHttps || isProfessorAcademicServiceHttps || isTechMaintenance
+          ? '443'
+          : ctx.puerto ?? 'ANY';
       const aclResult = evaluateAclCommunication({
         origenVlan,
         destinoVlan,
