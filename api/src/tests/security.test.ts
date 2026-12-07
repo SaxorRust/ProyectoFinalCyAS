@@ -178,6 +178,31 @@ describe('Suite de pruebas de seguridad CyAS (P01–P15 + PEP + IoT + Auditoría
     // Debe haber quedado registrado el intento en la bitácora
     const store = getStore();
     expect(store.auditLog.some((e) => e.reglaId === 'AUDIT-IMMUTABLE')).toBe(true);
+
+    // H08: /api/dashboard no debe filtrar eventos globales de otros usuarios a perfiles sin CONSULTAR_AUDITORIA
+    const studentToken = await loginAs('estudiante.cyas@demo.buap.edu', false);
+    const studDash = await handleApiRequest({
+      method: 'GET',
+      path: '/api/dashboard',
+      query: {},
+      headers: { authorization: `Bearer ${studentToken}` },
+      body: null,
+    });
+    expect(studDash.status).toBe(200);
+    const studRecent = (studDash.body as { recentEvents: Array<{ identidad: string }> }).recentEvents;
+    expect(studRecent.length).toBeGreaterThanOrEqual(1);
+    expect(studRecent.every((e) => e.identidad.startsWith('usr-stud-01 '))).toBe(true);
+
+    const audDash = await handleApiRequest({
+      method: 'GET',
+      path: '/api/dashboard',
+      query: {},
+      headers: { authorization: `Bearer ${auditorToken}` },
+      body: null,
+    });
+    expect(audDash.status).toBe(200);
+    const audRecent = (audDash.body as { recentEvents: Array<{ identidad: string }> }).recentEvents;
+    expect(audRecent.some((e) => e.identidad.startsWith('usr-admin-01 '))).toBe(true);
   });
 
   it('Simulación IoT (Parte 7): ejecuta las 5 pruebas obligatorias', async () => {

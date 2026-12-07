@@ -670,7 +670,7 @@ Following the Azure Cloud Adoption Framework for identity and access management 
   \end{tabularx}
 \end{table}
 
-\noindent\textbf{Internal security audit findings and remediations:} During pre-delivery code review and negative testing, the team identified and remediated seven concrete vulnerabilities and policy anomalies (Table~\ref{tab:audit-findings}), each locked down with automated regression tests in \texttt{api/src/tests/security.test.ts}.
+\noindent\textbf{Internal security audit findings and remediations:} During pre-delivery code review and negative testing, the team identified and remediated eight concrete vulnerabilities and policy anomalies (Table~\ref{tab:audit-findings}), each locked down with automated regression tests in \texttt{api/src/tests/security.test.ts}.
 
 \begin{table*}[t]
   \centering
@@ -688,6 +688,7 @@ Following the Azure Cloud Adoption Framework for identity and access management 
     H05 & Admin self-lockout via \texttt{PATCH} & Low-Med & \texttt{PATCH /api/users/:id} allowed the active administrator to disable or demote their own account. & Added server-side \texttt{HTTP 400} self-lockout guard in \texttt{router.ts} and mirrored controls in \texttt{UsersPage.tsx}. \\
     H06 & Missing \texttt{ABAC-03} schedule check in IoT & Medium & \texttt{evaluateIotOperation} accepted \texttt{horaActual} without enforcing technician working hours (\texttt{R2+A2}). & Enforced \texttt{ABAC-03-SCHEDULE} for \texttt{TECNICO} on IoT actions and exposed simulated hour in \texttt{IotPage.tsx} (Vitest verified). \\
     H07 & Inconsistent \texttt{403} for anonymous IoT calls & Low & Unauthenticated \texttt{POST /api/iot/:id/action} returned \texttt{HTTP 403} instead of \texttt{HTTP 401}. & Fixed route status code to \texttt{HTTP 401} when \texttt{!auth.user}, maintaining AuthN/AuthZ HTTP consistency (Vitest verified). \\
+    H08 & Dashboard global audit leakage & Medium & \texttt{GET /api/dashboard} returned global \texttt{recentEvents} to profiles lacking \texttt{CONSULTAR\_AUDITORIA}. & Scoped dashboard audit feed and counters strictly to the caller's own identity for non-admin/non-auditor roles (Vitest verified). \\
     \bottomrule
   \end{tabularx}
 \end{table*}

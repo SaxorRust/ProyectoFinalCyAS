@@ -239,8 +239,13 @@ export async function handleApiRequest(req: ApiRequest): Promise<ApiResponse> {
     if (!auth.user || auth.user.estado !== 'ACTIVO') {
       return json(401, { error: 'Sesión requerida.' });
     }
-    const allowedCount = store.auditLog.filter((e) => e.resultado === 'PERMITIDO').length;
-    const deniedCount = store.auditLog.filter((e) => e.resultado === 'DENEGADO').length;
+    const canViewGlobalAudit =
+      auth.user.rol === 'ADMINISTRADOR' || auth.user.rol === 'AUDITOR';
+    const visibleAudit = canViewGlobalAudit
+      ? store.auditLog
+      : store.auditLog.filter((e) => e.identidad.startsWith(`${auth.user!.id} `));
+    const allowedCount = visibleAudit.filter((e) => e.resultado === 'PERMITIDO').length;
+    const deniedCount = visibleAudit.filter((e) => e.resultado === 'DENEGADO').length;
     return json(200, {
       summary: {
         totalUsers: store.users.length,
@@ -250,11 +255,11 @@ export async function handleApiRequest(req: ApiRequest): Promise<ApiResponse> {
         activeIotDevices: store.iotDevices.filter((d) => d.estado === 'ACTIVO').length,
         totalVlans: store.vlans.length,
         totalAclRules: store.aclRules.length,
-        totalAuditEvents: store.auditLog.length,
+        totalAuditEvents: visibleAudit.length,
         allowedEvents: allowedCount,
         deniedEvents: deniedCount,
       },
-      recentEvents: store.auditLog.slice(0, 6),
+      recentEvents: visibleAudit.slice(0, 6),
     });
   }
 

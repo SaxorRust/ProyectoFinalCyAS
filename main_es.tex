@@ -605,7 +605,7 @@ Siguiendo el Azure Cloud Adoption Framework para gestión de identidades y acces
   \end{tabularx}
 \end{table}
 
-\noindent\textbf{Hallazgos de auditoría interna y remediaciones:} Durante la revisión de código y pruebas negativas previas a la entrega, el equipo identificó y corrigió siete vulnerabilidades y anomalías concretas (Tabla~\ref{tab:audit-findings}), respaldadas por pruebas de regresión automatizadas en \texttt{api/src/tests/security.test.ts}.
+\noindent\textbf{Hallazgos de auditoría interna y remediaciones:} Durante la revisión de código y pruebas negativas previas a la entrega, el equipo identificó y corrigió ocho vulnerabilidades y anomalías concretas (Tabla~\ref{tab:audit-findings}), respaldadas por pruebas de regresión automatizadas en \texttt{api/src/tests/security.test.ts}.
 
 \begin{table*}[t]
   \centering
@@ -623,6 +623,7 @@ Siguiendo el Azure Cloud Adoption Framework para gestión de identidades y acces
     H05 & Auto-bloqueo del administrador vía \texttt{PATCH} & Baja-Med & \texttt{PATCH /api/users/:id} permitía al administrador activo deshabilitarse o degradar su propio rol. & Se añadió candado \texttt{HTTP 400} en servidor (\texttt{router.ts}) y su reflejo visual en \texttt{UsersPage.tsx}. \\
     H06 & Falta de validación \texttt{ABAC-03} en IoT & Media & \texttt{evaluateIotOperation} recibía \texttt{horaActual} sin validar la ventana horaria del técnico (\texttt{R2+A2}). & Se aplicó \texttt{ABAC-03-SCHEDULE} a \texttt{TECNICO} en operaciones IoT y se expuso hora simulada en \texttt{IotPage.tsx} (verificado en Vitest). \\
     H07 & Código \texttt{403} anónimo en acciones IoT & Baja & Peticiones sin sesión a \texttt{POST /api/iot/:id/action} devolvían \texttt{HTTP 403} en lugar de \texttt{HTTP 401}. & Se corrigió la respuesta a \texttt{HTTP 401} cuando \texttt{!auth.user}, preservando la separación AuthN/AuthZ (verificado en Vitest). \\
+    H08 & Fuga de bitácora global en \texttt{/api/dashboard} & Media & \texttt{GET /api/dashboard} devolvía \texttt{recentEvents} globales a perfiles sin permiso \texttt{CONSULTAR\_AUDITORIA}. & Se acotaron eventos recientes y contadores a la propia identidad para perfiles no administrativos/auditores (verificado en Vitest). \\
     \bottomrule
   \end{tabularx}
 \end{table*}
