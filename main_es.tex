@@ -606,7 +606,19 @@ Todos los recursos en la nube residen exclusivamente en la suscripción \textit{
 
 \noindent\textbf{Por qué Azure RBAC no sustituye los permisos internos de la aplicación:} Azure RBAC gobierna el \emph{plano de control} (quién puede crear, reiniciar, configurar App Settings o eliminar \texttt{app-cyas-plataforma-buap26} en Azure Resource Manager), mientras que el motor PEP/PDP interno gobierna el \emph{plano de datos/aplicación} (identidades universitarias, reglas RBAC/ABAC/ReBAC, dispositivos IoT, ACLs entre VLANs y bitácora inmutable). Un integrante con rol \texttt{Reader} en Azure no obtiene automáticamente privilegios administrativos dentro de la aplicación, y un \texttt{ESTUDIANTE} autenticado en la plataforma jamás debe tener permisos sobre la infraestructura en Azure.
 
-\evidenciaPendiente{Despliegue, hallazgo regional, IAM, costos y limpieza}{Insertar capturas sanitizadas de: (1)~salida de Azure CLI para \texttt{sys.regionrestriction} y ejecución en verde de GitHub Actions; (2)~recurso Azure App Service Básico (\texttt{B1}) y URL pública en un navegador externo; (3)~panel \textit{Access control (IAM)} de \texttt{rg-cyas-buap} (completando los nombres exactos de integrantes en la Tabla~\ref{tab:azure-iam}); (4)~vista de \textit{Cost Management}; y (5)~confirmación de limpieza posterior a la evaluación.}
+\subsection{Evaluación y protocolo de limpieza del entorno (Parte~13)}
+\label{sec:azure-limpieza}
+
+Antes y después de la demostración final, el equipo aplica un protocolo controlado de siete pasos documentado en \texttt{docs/GUIA\_AZURE\_DESPLIEGUE\_Y\_CONFIGURACION.md}:
+(1)~\emph{Consulta de inventario:} listar todos los recursos activos mediante \texttt{az resource list --resource-group rg-cyas-buap -o table};
+(2)~\emph{Recursos conservados para evaluación:} mantener exclusivamente \texttt{rg-cyas-buap}, \texttt{asp-cyas-free} (Básico \texttt{B1}) y \texttt{app-cyas-plataforma-buap26} activos hasta concluir la calificación con el profesor;
+(3)~\emph{Recursos temporales o innecesarios:} confirmar que no existen bases de datos, máquinas virtuales, Static Web Apps ni grupos de prueba remanentes;
+(4)~\emph{Limpieza controlada post-evaluación:} únicamente tras la autorización del docente, reducir \texttt{asp-cyas-free} a \texttt{F1} (si se desea conservar la URL temporalmente sin consumo) o eliminar exclusivamente el grupo de recursos del proyecto (\texttt{az group delete --name rg-cyas-buap --yes --no-wait}) y verificar su ausencia con \texttt{az group exists --name rg-cyas-buap}, \textbf{sin cancelar ni eliminar jamás la suscripción \textit{Azure for Students}};
+(5)~\emph{Verificación de costos:} revisar nuevamente \textit{Cost Management} para constatar ausencia de servicios activos facturables;
+(6)~\emph{Registro de acciones:} documentar la fecha de limpieza y capturar el estado final en el portal; y
+(7)~\emph{Conservación de entregables:} resguardar previamente el repositorio GitHub (\texttt{SaxorRust/ProyectoFinalCyAS}), scripts, exportaciones JSON/CSV y todas las evidencias del reporte.
+
+\evidenciaPendiente{Despliegue, hallazgo regional, IAM, costos y limpieza}{Insertar capturas sanitizadas de: (1)~salida de Azure CLI para \texttt{sys.regionrestriction} y ejecución en verde de GitHub Actions; (2)~recurso Azure App Service Básico (\texttt{B1}) y URL pública en un navegador externo; (3)~panel \textit{Access control (IAM)} de \texttt{rg-cyas-buap} (completando los nombres exactos de integrantes en la Tabla~\ref{tab:azure-iam}); (4)~vista de \textit{Cost Management}; y (5)~confirmación de limpieza posterior a la evaluación (solo tras autorización del docente).}
 
 % ============================================================================
 % 7. ANÁLISIS DE SEGURIDAD Y LIMITACIONES

@@ -671,7 +671,19 @@ All cloud resources reside exclusively inside the \textit{Azure for Students} su
 
 \noindent\textbf{Why Azure RBAC does not replace application permissions:} Azure RBAC governs the \emph{control plane} (who can create, restart, configure App Settings, or delete \texttt{app-cyas-plataforma-buap26} in Azure Resource Manager), whereas the platform's internal PEP/PDP governs the \emph{data/application plane} (university identities, RBAC/ABAC/ReBAC rules, IoT locks, VLAN/ACL traffic, and append-only audit logs). A team member with \texttt{Reader} in Azure does not automatically gain administrative privileges inside the platform, and an authenticated \texttt{ESTUDIANTE} in the web app must never possess Azure infrastructure permissions.
 
-\evidenciaPendiente{Deployment, Policy Finding, IAM, Costs \& Cleanup}{Insert sanitized screenshots of: (1)~Azure CLI \texttt{sys.regionrestriction} output and green GitHub Actions run; (2)~Azure App Service Basic (\texttt{B1}) resource and public URL in an external browser; (3)~Azure Portal \textit{Access control (IAM)} role assignments for \texttt{rg-cyas-buap} (completing exact principal names in Table~\ref{tab:azure-iam}); (4)~\textit{Cost Management} analysis; and (5)~post-evaluation cleanup confirmation.}
+\subsection{Evaluation and Environment Cleanup Protocol (Part~13)}
+\label{sec:azure-cleanup}
+
+Before and after the final live demonstration, the team follows a controlled seven-step verification and cleanup protocol documented in \texttt{docs/GUIA\_AZURE\_DESPLIEGUE\_Y\_CONFIGURACION.md}:
+(1)~\emph{Inventory query:} inspect all active resources via \texttt{az resource list --resource-group rg-cyas-buap -o table};
+(2)~\emph{Resources retained for evaluation:} keep strictly \texttt{rg-cyas-buap}, \texttt{asp-cyas-free} (Basic \texttt{B1}), and \texttt{app-cyas-plataforma-buap26} running until the instructor completes grading;
+(3)~\emph{Temporary/unnecessary resources:} verify zero stray databases, VMs, Static Web Apps, or test resource groups exist;
+(4)~\emph{Controlled post-evaluation cleanup:} only after grading approval, either scale \texttt{asp-cyas-free} down to \texttt{F1} (if temporary URL access is still desired) or delete exclusively the project resource group (\texttt{az group delete --name rg-cyas-buap --yes --no-wait}) and confirm deletion via \texttt{az group exists --name rg-cyas-buap}—\textbf{never canceling or deleting the \textit{Azure for Students} subscription};
+(5)~\emph{Cost verification:} re-check \textit{Cost Management} to confirm zero active billable services remain;
+(6)~\emph{Action logging:} record the exact cleanup timestamp and capture the final portal status; and
+(7)~\emph{Artifact preservation:} verify that the public GitHub repository (\texttt{SaxorRust/ProyectoFinalCyAS}), configuration scripts, JSON/CSV exports, and all report screenshots are preserved prior to any deletion.
+
+\evidenciaPendiente{Deployment, Policy Finding, IAM, Costs \& Cleanup}{Insert sanitized screenshots of: (1)~Azure CLI \texttt{sys.regionrestriction} output and green GitHub Actions run; (2)~Azure App Service Basic (\texttt{B1}) resource and public URL in an external browser; (3)~Azure Portal \textit{Access control (IAM)} role assignments for \texttt{rg-cyas-buap} (completing exact principal names in Table~\ref{tab:azure-iam}); (4)~\textit{Cost Management} analysis; and (5)~post-evaluation cleanup confirmation (only after instructor approval).}
 
 % ============================================================================
 % 7. ANÁLISIS DE SEGURIDAD Y LIMITACIONES
