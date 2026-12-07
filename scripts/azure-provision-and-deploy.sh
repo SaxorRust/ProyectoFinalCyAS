@@ -6,7 +6,7 @@
 # Buenas practicas integradas (CAF + Well-Architected + Azure for Students):
 #   - Convencion de nombres CAF: rg-*, asp-*, app-* (minusculas, sin caracteres invalidos)
 #   - Validacion de region permitida por sys.regionrestriction (default: eastus)
-#   - Plan gratuito F1 ($0/mes) por defecto; bloquea SKUs de pago sin --allow-paid-sku
+#   - Plan Basico B1 (estabilidad/disponibilidad bajo Azure for Students) o F1; bloquea SKUs superiores sin --allow-paid-sku
 #   - Etiquetado FinOps obligatorio (project, environment, owner, cost-center, managed-by, cost-tier)
 #   - Endurecimiento: HTTPS-only, TLS 1.3 (sitio + SCM), FTPS Disabled, HTTP/2,
 #     Remote Debugging off, Managed Identity y secretos CSPRNG sin impresion en consola
@@ -20,7 +20,7 @@ RESOURCE_GROUP="${AZURE_RESOURCE_GROUP:-rg-cyas-buap}"
 LOCATION="${AZURE_LOCATION:-eastus}"
 PLAN_NAME="${AZURE_PLAN_NAME:-asp-cyas-free}"
 APP_NAME="${AZURE_WEBAPP_NAME:-app-cyas-plataforma-buap26}"
-SKU="F1"
+SKU="B1"
 ENVIRONMENT="prod"
 OWNER="buap-fcc-cyas"
 COST_CENTER="BUAP-FCC-CYAS"
@@ -44,11 +44,11 @@ Uso: ./scripts/azure-provision-and-deploy.sh [opciones]
 
 Opciones:
   --resource-group <nombre>   Nombre del Resource Group (CAF: rg-*, default: rg-cyas-buap)
-  --location <region>         Region Azure (default: eastus; permitidas F1 Students:
+  --location <region>         Region Azure (default: eastus; permitidas Azure for Students:
                               eastus, mexicocentral, germanywestcentral, chilecentral, norwayeast)
   --plan <nombre>             Nombre del App Service Plan (CAF: asp-*, default: asp-cyas-free)
   --app-name <nombre>         Nombre global del Web App (CAF: app-*, default: app-cyas-plataforma-buap26)
-  --sku <sku>                 SKU del plan (default: F1 gratuito)
+  --sku <sku>                 SKU del plan (default: B1 para estabilidad/disponibilidad; tambien admite F1)
   --environment <env>         Etiqueta de entorno: dev | demo | prod (default: prod)
   --owner <owner>             Etiqueta owner/responsable (default: buap-fcc-cyas)
   --cost-center <cc>          Etiqueta centro de costos (default: BUAP-FCC-CYAS)
@@ -59,7 +59,7 @@ Opciones:
   --audit-only                Solo audita configuracion, IAM, TLS 1.3 y salud sin modificar recursos
   --rotate-secrets            Regenera SESSION_SIGNING_SECRET y PASSWORD_HASH_SALT (si no, preserva existentes)
   --create-budget             Intenta crear presupuesto de alerta mensual ($1 USD) en el RG
-  --allow-paid-sku            Permite explicitamente un SKU distinto de F1 (deshabilitado por seguridad)
+  --allow-paid-sku            Permite explicitamente un SKU superior a F1/B1 (deshabilitado por seguridad)
   --dry-run                   Muestra las acciones sin ejecutar cambios en Azure
   -h, --help                  Muestra esta ayuda
 EOF
@@ -113,8 +113,8 @@ validate_caf_names() {
 }
 
 validate_cost_and_region() {
-  if [[ "$SKU" != "F1" && "$ALLOW_PAID_SKU" != "true" ]]; then
-    log_err "SKU '$SKU' genera costos. Este proyecto exige F1 (\$0/mes). Usa --allow-paid-sku solo si es intencional."
+  if [[ "$SKU" != "F1" && "$SKU" != "B1" && "$ALLOW_PAID_SKU" != "true" ]]; then
+    log_err "SKU '$SKU' excede los planes autorizados (F1 o B1 bajo Azure for Students). Usa --allow-paid-sku solo si es intencional."
     exit 1
   fi
 
@@ -176,7 +176,7 @@ audit_live_http() {
   if [[ "$health_json" == *'"ok":true'* ]]; then
     log_info "Endpoint /api/health operativo: ${health_json}"
   else
-    log_warn "No se pudo confirmar /api/health (posible cold start de F1)."
+    log_warn "No se pudo confirmar /api/health (posible arranque en frio del App Service)."
   fi
 
   local unauth_users unauth_audit del_audit
@@ -251,7 +251,7 @@ if [[ "$HARDEN_ONLY" != "true" ]]; then
     run_or_dry az group update --name "$RESOURCE_GROUP" --tags "${TAGS[@]}" --output none
   fi
 
-  # 2. App Service Plan (Linux Free F1)
+  # 2. App Service Plan (Linux Basic B1 o F1)
   if [[ "$DRY_RUN" == "true" ]] || ! az appservice plan show --name "$PLAN_NAME" --resource-group "$RESOURCE_GROUP" >/dev/null 2>&1; then
     log_info "Creando App Service Plan '${PLAN_NAME}' (SKU ${SKU}, Linux)..."
     run_or_dry az appservice plan create --name "$PLAN_NAME" --resource-group "$RESOURCE_GROUP" --location "$LOCATION" --sku "$SKU" --is-linux --tags "${TAGS[@]}" --output none

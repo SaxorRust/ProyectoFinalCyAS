@@ -1,4 +1,4 @@
-name: Azure App Service (Free F1) CI/CD & DevSecOps
+name: Azure App Service (Basic B1) CI/CD & DevSecOps
 
 on:
   push:
@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       deploy:
-        description: 'Ejecutar despliegue a Azure App Service (Free F1) si el secreto está configurado'
+        description: 'Ejecutar despliegue a Azure App Service (Basic B1) si el secreto está configurado'
         required: false
         type: boolean
         default: true
@@ -359,7 +359,7 @@ jobs:
         github.event_name == 'push' ||
         (github.event_name == 'workflow_dispatch' && inputs.deploy)
       )
-    name: Despliegue CI/CD a Azure App Service (Free F1)
+    name: Despliegue CI/CD a Azure App Service (Basic B1)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -407,8 +407,8 @@ jobs:
               echo ""
               echo "Todas las compuertas de CI/DevSecOps pasaron, pero el secreto \`AZURE_WEBAPP_PUBLISH_PROFILE\` aún no está configurado en el repositorio."
               echo ""
-              echo "Para habilitar el despliegue automático en el plan gratuito \`F1\`:"
-              echo "1. Crea el App Service Plan (\`--sku F1 --is-linux\`) y el Web App (\`NODE:22-lts\`) en una región permitida por tu suscripción."
+              echo "Para habilitar el despliegue automático en el plan \`B1\` (o \`F1\`):"
+              echo "1. Crea el App Service Plan (\`--sku B1 --is-linux\`) y el Web App (\`NODE:22-lts\`) en una región permitida por tu suscripción."
               echo "2. Envía el publish profile al secreto \`AZURE_WEBAPP_PUBLISH_PROFILE\` y define opcionalmente \`vars.AZURE_WEBAPP_NAME\`."
               echo "3. Ejecuta el workflow manualmente o realiza un push a \`main\`."
             } >> "$GITHUB_STEP_SUMMARY"
@@ -426,7 +426,7 @@ jobs:
         run: |
           (cd deploy-package && zip -qr ../deploy.zip .)
 
-      - name: Deploy to Azure App Service (Free F1)
+      - name: Deploy to Azure App Service (Basic B1)
         id: deploy
         if: steps.check-secret.outputs.configured == 'true'
         uses: Azure/webapps-deploy@02a81bead70021f5284939794bcec79c271ab383 # v3.0.8
@@ -452,10 +452,10 @@ jobs:
             sleep 10
           done
           if [ "$HEALTH_OK" != "true" ]; then
-            echo "::warning::La app se desplegó en ${TARGET_URL}, pero /api/health aún está iniciando (cold start de F1)."
+            echo "::warning::La app se desplegó en ${TARGET_URL}, pero /api/health aún está iniciando."
           fi
           {
-            echo "### Despliegue en Azure App Service (Free F1) completado"
+            echo "### Despliegue en Azure App Service (Basic B1) completado"
             echo ""
             echo "- **URL:** ${TARGET_URL}"
             echo "- **Health check:** ${HEALTH_OK}"

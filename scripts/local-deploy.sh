@@ -100,7 +100,7 @@ if [[ "$MODE" == "dev" ]]; then
   exit 0
 fi
 
-# Modo standalone (replica exacta del despliegue en Azure App Service Free F1)
+# Modo standalone (replica exacta del despliegue en Azure App Service Linux B1/F1)
 run_verify
 
 PKG_DIR="${REPO_ROOT}/deploy-package"

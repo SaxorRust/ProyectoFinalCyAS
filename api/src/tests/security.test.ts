@@ -313,7 +313,7 @@ describe('Suite de pruebas de seguridad CyAS (P01–P15 + PEP + IoT + Auditoría
     expect(badVlan.status).toBe(400);
   });
 
-  it('Servidor unificado HTTP (App Service Free F1): sirve SPA + /api con cabeceras de seguridad, bloquea traversal y cuerpos > 1 MB', async () => {
+  it('Servidor unificado HTTP (App Service B1/F1): sirve SPA + /api con cabeceras de seguridad, bloquea traversal y cuerpos > 1 MB', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cyas-server-'));
     const indexPath = path.join(tmpDir, 'index.html');
     // eslint-disable-next-line security/detect-non-literal-fs-filename -- Directorio temporal controlado por os.mkdtempSync en pruebas

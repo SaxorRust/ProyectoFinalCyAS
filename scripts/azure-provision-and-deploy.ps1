@@ -7,7 +7,7 @@
     Aplica buenas practicas de nube (CAF + Well-Architected + Azure for Students):
       - Nomenclatura CAF validada (rg-*, asp-*, app-*)
       - Verificacion de region permitida por sys.regionrestriction (default: eastus)
-      - Plan gratuito F1 ($0/mes) por defecto (bloquea SKUs de pago sin -AllowPaidSku)
+      - Plan Basico B1 (estabilidad/disponibilidad bajo Azure for Students) o F1 (bloquea SKUs superiores sin -AllowPaidSku)
       - Etiquetas FinOps obligatorias
       - Endurecimiento TLS 1.3 (sitio + SCM), HTTPS-only, FTPS Disabled, HTTP/2,
         Remote Debugging deshabilitado, Managed Identity y secretos CSPRNG sin impresion.
@@ -22,9 +22,9 @@
 param(
     [string]$ResourceGroup = $(if ($env:AZURE_RESOURCE_GROUP) { $env:AZURE_RESOURCE_GROUP } else { 'rg-cyas-buap' }),
     [string]$Location = $(if ($env:AZURE_LOCATION) { $env:AZURE_LOCATION } else { 'eastus' }),
-    [string]$PlanName = $(if ($env:AZURE_PLAN_NAME) { $env:AZURE_PLAN_NAME } else { 'asp-cyas-buap-f1' }),
+    [string]$PlanName = $(if ($env:AZURE_PLAN_NAME) { $env:AZURE_PLAN_NAME } else { 'asp-cyas-free' }),
     [string]$AppName = $(if ($env:AZURE_WEBAPP_NAME) { $env:AZURE_WEBAPP_NAME } else { 'app-cyas-plataforma-buap26' }),
-    [string]$Sku = 'F1',
+    [string]$Sku = 'B1',
     [ValidateSet('dev', 'demo', 'prod')]
     [string]$Environment = 'prod',
     [string]$Owner = 'buap-fcc-cyas',
@@ -78,8 +78,8 @@ if ($PlanName -notmatch '^asp-[a-z0-9-]{2,36}$') {
 if ($AppName -notmatch '^app-[a-z0-9-]{2,56}$') {
     throw "Web App '$AppName' no cumple convencion CAF (^app-[a-z0-9-]{2,56}$)."
 }
-if ($Sku -ne 'F1' -and -not $AllowPaidSku) {
-    throw "SKU '$Sku' genera costos. Este proyecto exige F1 (`$0/mes). Use -AllowPaidSku solo si es intencional."
+if ($Sku -ne 'F1' -and $Sku -ne 'B1' -and -not $AllowPaidSku) {
+    throw "SKU '$Sku' excede los planes autorizados (F1 o B1 bajo Azure for Students). Use -AllowPaidSku solo si es intencional."
 }
 if ($AllowedRegions -notcontains $Location) {
     Write-WarnMsg "Region '$Location' no esta en la lista de Azure for Students ($($AllowedRegions -join ', '))."
@@ -140,7 +140,7 @@ function Test-LiveHttpSecurity {
         $health = Invoke-RestMethod -Uri "$baseUrl/api/health" -TimeoutSec 15
         Write-Info "Health OK: $($health | ConvertTo-Json -Compress)"
     } catch {
-        Write-WarnMsg "No se pudo consultar /api/health (posible cold start de F1)."
+        Write-WarnMsg "No se pudo consultar /api/health (posible arranque en frio del App Service)."
     }
 }
 

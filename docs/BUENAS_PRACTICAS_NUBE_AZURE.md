@@ -23,10 +23,10 @@ Los nombres siguen el estándar `<prefijo-tipo>-<carga>-<alcance/entorno>` en mi
 
 En suscripciones *Azure for Students*, la política de sistema `sys.regionrestriction` (`b86dabb9-b578-4d7b-b842-3b45e95769a1`) restringe los despliegues exclusivamente a cinco regiones:
 
-| Región Azure | Ubicación física | Compatibilidad `F1` Linux | Latencia desde Puebla / México | Criterio de selección |
+| Región Azure | Ubicación física | Compatibilidad `B1`/`F1` Linux | Latencia desde Puebla / México | Criterio de selección |
 | :--- | :--- | :---: | :---: | :--- |
-| **`eastus`** *(activa)* | Virginia, EE. UU. | ✅ Alta disponibilidad | ~55–75 ms | **Seleccionada por defecto**: máxima compatibilidad con `NODE:22-lts` en SKU `F1` y menor riesgo de agotamiento de cuota gratuita. |
-| **`mexicocentral`** | Querétaro, México | ⚠️ Sujeta a cuota `F1` | ~15–25 ms | **Alternativa recomendada** para clientes en México que exijan residencia local de datos (validar cuota `F1` en el tenant destino). |
+| **`eastus`** *(activa)* | Virginia, EE. UU. | ✅ Alta disponibilidad | ~55–75 ms | **Seleccionada por defecto**: máxima compatibilidad con `NODE:22-lts` en SKU `B1`/`F1` y menor riesgo de agotamiento de cuota. |
+| **`mexicocentral`** | Querétaro, México | ⚠️ Sujeta a cuota | ~15–25 ms | **Alternativa recomendada** para clientes en México que exijan residencia local de datos (validar cuota en el tenant destino). |
 | `germanywestcentral` | Fráncfort, Alemania | ✅ | ~150+ ms | Solo si se requiere residencia europea (GDPR). |
 | `chilecentral` | Santiago, Chile | ⚠️ Cuota variable | ~120+ ms | Alternativa Sudamérica. |
 | `norwayeast` | Oslo, Noruega | ✅ | ~160+ ms | Solo si se requiere residencia nórdica. |
@@ -46,17 +46,17 @@ Todo recurso aprovisionado mediante [`azure-provision-and-deploy.sh`](../scripts
 | `owner` | `buap-fcc-cyas` | Identificar al equipo responsable ante incidentes |
 | `cost-center` | `BUAP-FCC-CYAS` | Trazabilidad administrativa / académica |
 | `managed-by` | `azure-cli` / `azure-cli-ps` | Indicar aprovisionamiento automatizado reproducible |
-| `cost-tier` | `F1` | Auditar rápidamente que no existan recursos fuera de capa gratuita |
+| `cost-tier` | `B1` (`F1` o `B1`) | Auditar rápidamente que el plan permanezca en el nivel autorizado |
 
 ---
 
-## 4. Control de costos bajos (`$0.00/mes`)
+## 4. Control de costos y estabilidad (`B1` bajo *Azure for Students*)
 
-1. **Capa gratuita estricta (`F1`):** El SKU `F1` en Linux proporciona 60 minutos de CPU/día, 1 GB de RAM y 1 GB de almacenamiento a **`$0.00/mes`**, sin cargos por ancho de banda básico ni slots de pago.
-2. **Bloqueo preventivo en scripts:** Tanto `azure-provision-and-deploy.sh` como `.ps1` rechazan cualquier SKU distinto de `F1` a menos que el operador pase explícitamente `--allow-paid-sku` / `-AllowPaidSku`.
+1. **Plan Básico `B1` para estabilidad y disponibilidad:** Aunque se evaluó inicialmente `F1` (60 min CPU/día), el plan se opera en **`B1`** dentro del beneficio/crédito de *Azure for Students* (sin cambiar a pago por uso ni registrar método de pago) para eliminar la cuota diaria de CPU, habilitar *Always On* y evitar *cold starts* durante pruebas y evaluación.
+2. **Bloqueo preventivo en scripts:** Tanto `azure-provision-and-deploy.sh` como `.ps1` admiten únicamente `F1` o `B1` por defecto y rechazan cualquier SKU superior (`S1`, `P1v3`, etc.) a menos que el operador pase explícitamente `--allow-paid-sku` / `-AllowPaidSku`.
 3. **Arquitectura de origen único (`server.ts`):** Servir el frontend React compilado y la API `/api/*` en un solo proceso Node.js 22 elimina la necesidad de pagar por Azure Front Door, Application Gateway, API Management o múltiples Web Apps.
 4. **Almacenamiento sin costo en fase prototipo:** El almacén en memoria (`memoryStore.ts`) evita aprovisionar Azure SQL, PostgreSQL Flexible Server o Cosmos DB (restringidos o facturables fuera de cuotas gratuitas), manteniendo exportación JSON/CSV para evidencia.
-5. **Presupuesto de alerta y limpieza:** Se recomienda habilitar alerta de presupuesto (`--create-budget`, `$1 USD`) cuando la suscripción lo soporte y ejecutar `az group delete --name rg-cyas-buap` únicamente tras concluir la evaluación final (Parte 13), **sin cancelar la suscripción**.
+5. **Presupuesto de alerta y limpieza:** Se recomienda habilitar alerta de presupuesto (`--create-budget`, `$1 USD`) cuando la suscripción lo soporte y ejecutar `az group delete --name rg-cyas-buap` (o escalar a `F1`) únicamente tras concluir la evaluación final (Parte 13), **sin cancelar la suscripción**.
 
 ---
 

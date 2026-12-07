@@ -5,7 +5,7 @@ Materia: Control y Acceso de Sistemas · Prof. Enrique Morales Aguilar
 
 Plataforma integral de control de acceso para un laboratorio universitario que combina **RBAC**, **ABAC** y **ReBAC** en un motor de decisión (**PDP**) protegido por un punto de aplicación (**PEP**) en servidor, junto con administración de identidades, recursos protegidos, simulación de dispositivos IoT (VLAN 40), segmentación de red (VLAN 10–50) con reglas ACL, bitácora de auditoría inmutable (*append-only*) y suite automatizada de 15 pruebas de seguridad (`P01–P15`).
 
-> **Aplicación desplegada en vivo ($0 Plan Free `F1`):** [https://app-cyas-plataforma-buap26.azurewebsites.net](https://app-cyas-plataforma-buap26.azurewebsites.net)  
+> **Aplicación desplegada en vivo (Azure App Service Linux Basic `B1`):** [https://app-cyas-plataforma-buap26.azurewebsites.net](https://app-cyas-plataforma-buap26.azurewebsites.net)  
 > **Endpoint de salud:** [https://app-cyas-plataforma-buap26.azurewebsites.net/api/health](https://app-cyas-plataforma-buap26.azurewebsites.net/api/health)
 
 ---
@@ -20,7 +20,7 @@ Plataforma integral de control de acceso para un laboratorio universitario que c
 | **Motor de autorización (PDP)** | Evaluación en capas: Autenticación/ABAC-01 → Recurso → RBAC → ABAC → ACL → ReBAC | [`api/src/engine/pdpEngine.ts`](api/src/engine/pdpEngine.ts) |
 | **Segmentación de red y ACL** | VLAN 10–50 + reglas ordenadas con denegación por defecto | [`api/src/engine/aclEngine.ts`](api/src/engine/aclEngine.ts) |
 | **Pruebas de seguridad (`P01–P15`)** | Vitest + endpoint `/api/tests` (RF11) | [`api/src/tests/security.test.ts`](api/src/tests/security.test.ts) |
-| **Despliegue en la nube** | Azure App Service Linux (**Plan Free `F1`**, `NODE:22-lts`) + GitHub Actions | [`.github/workflows/azure-app-service.yml`](.github/workflows/azure-app-service.yml) |
+| **Despliegue en la nube** | Azure App Service Linux (**Plan Básico `B1`**, `NODE:22-lts`) + GitHub Actions | [`.github/workflows/azure-app-service.yml`](.github/workflows/azure-app-service.yml) |
 
 ---
 
@@ -111,18 +111,18 @@ Las 15 pruebas obligatorias (`P01–P15`), las 5 pruebas de IoT, la inmutabilida
 
 ---
 
-## Despliegue en Microsoft Azure (Plan Gratuito `F1` — Azure App Service)
+## Despliegue en Microsoft Azure (Plan Básico `B1` — Azure App Service)
 
 ### Instancia desplegada en vivo
 
-- **Aplicación desplegada en vivo ($0 Plan Free `F1`):** [https://app-cyas-plataforma-buap26.azurewebsites.net](https://app-cyas-plataforma-buap26.azurewebsites.net)
+- **Aplicación desplegada en vivo (App Service Linux Basic `B1`):** [https://app-cyas-plataforma-buap26.azurewebsites.net](https://app-cyas-plataforma-buap26.azurewebsites.net)
 - **Endpoint de salud (`/api/health`):** [https://app-cyas-plataforma-buap26.azurewebsites.net/api/health](https://app-cyas-plataforma-buap26.azurewebsites.net/api/health)
 
-### Hallazgo técnico en *Azure for Students* (`sys.regionrestriction`)
+### Hallazgo técnico en *Azure for Students* (`sys.regionrestriction`) y elección de `B1`
 
 Durante la verificación en la suscripción estudiantil (*Azure for Students*), la política de sistema `sys.regionrestriction` (`b86dabb9-b578-4d7b-b842-3b45e95769a1`, `assignmentType: System`, `mode: Indexed`, `effect: deny`, sin exenciones) restringe el despliegue únicamente a `{eastus, mexicocentral, germanywestcentral, chilecentral, norwayeast}`, mientras que `Microsoft.Web/staticSites` solo soporta `{Central US, East US 2, West US 2, West Europe, East Asia}` (intersección vacía $\rightarrow$ error `RequestDisallowedByPolicy`).
 
-Para mantener un entorno **100% gratuito (\$0/mes)** sin cambiar a planes de pago, la plataforma se despliega en **Azure App Service (Linux, SKU Free `F1`, `NODE:22-lts`)** mediante el servidor unificado [`api/src/server.ts`](api/src/server.ts), que sirve el frontend compilado y los endpoints `/api/*` en un mismo origen.
+Para operar en una región permitida (`eastus`) sin cambiar a planes de pago por uso, la plataforma se despliega en **Azure App Service (Linux, SKU Básico `B1`, `NODE:22-lts`)** mediante el servidor unificado [`api/src/server.ts`](api/src/server.ts), que sirve el frontend compilado y los endpoints `/api/*` en un mismo origen. Se eligió **`B1`** sobre `F1` —dentro de la suscripción *Azure for Students*— para eliminar la cuota de 60 min/día de CPU, habilitar *Always On* y mejorar la estabilidad y disponibilidad durante pruebas y evaluación.
 
 ### Aprovisionamiento recomendado (Azure CLI + GitHub CLI en local)
 
@@ -133,7 +133,7 @@ PLAN="asp-cyas-free"
 APP="app-cyas-plataforma-<sufijo-unico>"
 
 az group create --name "$RG" --location "$LOC"
-az appservice plan create --name "$PLAN" --resource-group "$RG" --location "$LOC" --sku F1 --is-linux
+az appservice plan create --name "$PLAN" --resource-group "$RG" --location "$LOC" --sku B1 --is-linux
 az webapp create --name "$APP" --resource-group "$RG" --plan "$PLAN" --runtime "NODE:22-lts"
 
 # Endurecimiento HTTPS y TLS
@@ -175,7 +175,7 @@ El flujo [`.github/workflows/azure-app-service.yml`](.github/workflows/azure-app
 | **Vulnerabilidades básicas (SAST y config)** | `eslint-plugin-security`, Trivy (`vuln,misconfig` `HIGH,CRITICAL`) y cabeceras HTTP de seguridad en [`api/src/server.ts`](api/src/server.ts) | Sí |
 | **Dependencias obsoletas y vulnerables** | `npm audit --audit-level=moderate`, reporte `npm outdated` en resumen y Dependabot semanal | Sí (`audit`) |
 | **Inspección y manejo de secretos** | Gitleaks (`.gitleaks.toml`), bloqueo de `.env`/`.publishsettings`/llaves en git y secretos dinámicos por variables de entorno | Sí |
-| **CI/CD a Azure App Service (`F1`)** | `Azure/webapps-deploy` (`NODE:22-lts`, paquete standalone zip y verificación `/api/health`) cuando `AZURE_WEBAPP_PUBLISH_PROFILE` está configurado | Sí (al existir secreto) |
+| **CI/CD a Azure App Service (`B1`)** | `Azure/webapps-deploy` (`NODE:22-lts`, paquete standalone zip y verificación `/api/health`) cuando `AZURE_WEBAPP_PUBLISH_PROFILE` está configurado | Sí (al existir secreto) |
 
 ### Comandos locales de verificación
 

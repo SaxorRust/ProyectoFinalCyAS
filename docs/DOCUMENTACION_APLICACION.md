@@ -2,7 +2,7 @@
 
 **Institución:** Benemérita Universidad Autónoma de Puebla (BUAP) · Facultad de Ciencias de la Computación  
 **Asignatura:** Control y Acceso de Sistemas · Prof. Enrique Morales Aguilar  
-**URL en producción (Azure App Service Free `F1`):** [https://app-cyas-plataforma-buap26.azurewebsites.net](https://app-cyas-plataforma-buap26.azurewebsites.net)
+**URL en producción (Azure App Service Basic `B1`):** [https://app-cyas-plataforma-buap26.azurewebsites.net](https://app-cyas-plataforma-buap26.azurewebsites.net)
 
 ---
 
@@ -13,7 +13,7 @@ La plataforma resuelve el control de acceso de un laboratorio universitario con 
 - **RBAC (*Role-Based Access Control*):** Matriz base de `10 operaciones × 5 roles`.
 - **ABAC (*Attribute-Based Access Control*):** 4 reglas contextuales (`ABAC-01` a `ABAC-04`).
 - **ReBAC (*Relationship-Based Access Control*):** 2 reglas relacionales sujeto–recurso (`ReBAC-01`, `ReBAC-02`).
-- **ACL de red inter-VLAN:** 8 reglas ordenadas por prioridad con denegación implícita por defecto (`ACL-DEFAULT`).
+- **ACL de red inter-VLAN:** 9 reglas ordenadas por prioridad (`ACL-01` a `ACL-08` + `ACL-DEFAULT` *fail-closed*).
 
 > **Nota académica sobre credenciales:** Todas las cuentas de prueba utilizan el dominio ficticio `*.demo.buap.edu` y la contraseña común de laboratorio `LabDemo#2026` (almacenada como hash HMAC-SHA-256 con sal, nunca en texto plano). No se utilizan credenciales personales ni institucionales reales.
 
@@ -55,7 +55,7 @@ Servidor unificado Node.js 22 (api/src/server.ts)
 | **4. Módulo de recursos** | Catálogo de activos protegidos, clasificación y propietario | `api/src/router.ts` (`/resources`), `app/src/pages/ResourcesPage.tsx` |
 | **5. Módulo de auditoría** | Bitácora solo-anexar con filtros, exportación y bloqueo `403` ante borrado | `api/src/store/memoryStore.ts`, `app/src/pages/AuditPage.tsx` |
 | **6. Módulo de red e IoT** | VLAN 10–50, ACLs ordenadas y 3 dispositivos IoT en VLAN 40 | `api/src/engine/aclEngine.ts`, `app/src/pages/NetworkPage.tsx`, `app/src/pages/IotPage.tsx` |
-| **7. Entorno de despliegue** | Proceso único Node.js 22 (`server.ts`) en Azure App Service Free `F1` | `api/src/server.ts`, `.github/workflows/azure-app-service.yml` |
+| **7. Entorno de despliegue** | Proceso único Node.js 22 (`server.ts`) en Azure App Service Basic `B1` | `api/src/server.ts`, `.github/workflows/azure-app-service.yml` |
 
 *(Nota de compatibilidad: [`api/src/index.ts`](../api/src/index.ts) mantiene el adaptador Azure Functions v4 consumiendo el mismo [`handleApiRequest`](../api/src/router.ts).)*
 
