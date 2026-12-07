@@ -71,6 +71,24 @@ export const NetworkPage: React.FC = () => {
             </div>
             <div className="mt-0.5 font-mono text-[11px] text-slate-400">{v.subred}</div>
             <p className="mt-2 text-[11px] text-slate-300">{v.descripcion}</p>
+            {v.rolesAsociados.length > 0 && (
+              <div className="mt-2 text-[10px] text-slate-400">
+                <span className="font-semibold text-slate-300">Roles:</span>{' '}
+                <span className="font-mono">{v.rolesAsociados.join(', ')}</span>
+              </div>
+            )}
+            {v.dispositivosEjemplo.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-1">
+                {v.dispositivosEjemplo.map((dev) => (
+                  <span
+                    key={dev}
+                    className="rounded border border-slate-700 bg-slate-950 px-1.5 py-0.5 font-mono text-[10px] text-slate-300"
+                  >
+                    {dev}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
         ))}
       </div>
@@ -100,6 +118,20 @@ export const NetworkPage: React.FC = () => {
               className="rounded border border-emerald-500/40 bg-emerald-950/30 px-2.5 py-1 text-[11px] text-emerald-200 hover:bg-emerald-900/40"
             >
               Profesores → Servidores (443)
+            </button>
+            <button
+              type="button"
+              onClick={() => void runSimulation(undefined, { o: 10, d: 50, p: '443' })}
+              className="rounded border border-emerald-500/40 bg-emerald-950/30 px-2.5 py-1 text-[11px] text-emerald-200 hover:bg-emerald-900/40"
+            >
+              Admin → Servidores (ACL-06)
+            </button>
+            <button
+              type="button"
+              onClick={() => void runSimulation(undefined, { o: 50, d: 30, p: '443' })}
+              className="rounded border border-emerald-500/40 bg-emerald-950/30 px-2.5 py-1 text-[11px] text-emerald-200 hover:bg-emerald-900/40"
+            >
+              Mantenimiento 50 → 30 (ACL-08)
             </button>
             <button
               type="button"
