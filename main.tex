@@ -598,31 +598,34 @@ All fifteen mandatory security test cases (\texttt{P01--P15}) were automated in 
 
 \begin{table*}[t]
   \centering
-  \caption{Security test plan and verified results (\texttt{P01--P15}).}
+  \caption{Security test plan (\texttt{P01--P15}): ID, objective, initial setup, executed action, expected/obtained results, rule evidence, and conclusion.}
   \label{tab:tests}
   \scriptsize
-  \begin{tabularx}{\linewidth}{@{}l X l l l X@{}}
+  \setlength{\tabcolsep}{2.5pt}
+  \begin{tabularx}{\linewidth}{@{}l X X X c X@{}}
     \toprule
-    \textbf{ID} & \textbf{Scenario} & \textbf{Expected} & \textbf{Obtained} & \textbf{Rule ID} & \textbf{Evidence / Conclusion} \\
+    \textbf{ID} & \textbf{Objective} & \textbf{Initial configuration} & \textbf{Executed action} & \textbf{Exp./Obt.} & \textbf{Evidence (\texttt{reglaId}) \& Conclusion} \\
     \midrule
-    P01 & Student consults allowed resource (\texttt{RES-SRV-ACAD}) & Allowed & Allowed & \texttt{PDP-ALLOW} & Matches RBAC + ABAC-02 + ACL-05. \\
-    P02 & Student modifies policies & Denied & Denied & \texttt{RBAC-DENY} & Blocked with \texttt{HTTP 403}; logged. \\
-    P03 & Technician modifies assigned device (\texttt{RES-PC-LAB01}) & Allowed & Allowed & \texttt{PDP-ALLOW} & Within 08:00--18:00 and ReBAC-02. \\
-    P04 & Technician modifies foreign device (\texttt{RES-PC-LAB02}) & Denied & Denied & \texttt{ReBAC-02-UNASSIGNED} & ReBAC blocks non-assigned asset. \\
-    P05 & Auditor consults audit records & Allowed & Allowed & \texttt{PDP-ALLOW} & Read-only access granted. \\
-    P06 & Auditor deletes audit records & Denied & Denied & \texttt{AUDIT-IMMUTABLE} & \texttt{DELETE /api/audit} returns 403. \\
-    P07 & Disabled user (\texttt{usr-stud-02}) requests access & Denied & Denied & \texttt{ABAC-01-DISABLED} & Blocked at Layer~1 (Auth/ABAC-01). \\
-    P08 & Student accesses management VLAN (30 $\rightarrow$ 10) & Denied & Denied & \texttt{ACL-01} & Inter-VLAN ACL blocks traffic. \\
-    P09 & IoT device executes authorized action (\texttt{IOT-LOCK-01}) & Allowed & Allowed & \texttt{IOT-ALLOW} & Active, trusted lock opened by prof. \\
-    P10 & IoT device attempts management access (40 $\rightarrow$ 10) & Denied & Denied & \texttt{ACL-02} & IoT isolated from admin segment. \\
-    P11 & Unauthenticated user requests protected resource & Denied & Denied & \texttt{ABAC-01-NO-SESSION} & Anonymous requests denied by default. \\
-    P12 & Professor accesses another group's resource & Denied & Denied & \texttt{ReBAC-01-GROUP} & Blocked across academic groups. \\
-    P13 & Technician modifies device at 23:00 (out of schedule) & Denied & Denied & \texttt{ABAC-03-SCHEDULE} & Outside 08:00--18:00 window. \\
-    P14 & Student attempts privilege escalation (\texttt{PATCH /users}) & Denied & Denied & \texttt{RBAC-DENY} & Server PEP blocks with \texttt{HTTP 403}. \\
-    P15 & User queries nonexistent resource (\texttt{RES-INEXISTENTE-999}) & Denied & Denied & \texttt{RES-NOT-FOUND} & Guessing IDs never grants access. \\
+    P01 & Verify RBAC + ABAC-02 + ACL-05 allow. & \texttt{usr-stud-01} (Active, Cybersec, VLAN~30); \texttt{RES-SRV-ACAD} (VLAN~50). & \texttt{CONSULTAR\_RECURSOS} on \texttt{RES-SRV-ACAD} (HTTPS~443). & Allow / Allow & \texttt{PDP-ALLOW}: Role, department, and ACL satisfied. \\
+    P02 & Block non-admin policy modification. & \texttt{usr-stud-01} (\texttt{ESTUDIANTE}, Active). & \texttt{MODIFICAR\_POLITICAS} on \texttt{POLITICAS} (\texttt{PATCH /policies}). & Deny / Deny & \texttt{RBAC-DENY} (\texttt{403}): Admin mutation blocked and logged. \\
+    P03 & Validate conditional RBAC + ABAC-03 + ReBAC-02. & \texttt{usr-tech-01} (08--18h) assigned to \texttt{RES-PC-LAB01} (VLAN~30). & \texttt{MODIFICAR\_RECURSOS} on \texttt{RES-PC-LAB01} at 11:00. & Allow / Allow & \texttt{PDP-ALLOW}: Authorized within schedule and assignment. \\
+    P04 & Block edits to unassigned equipment. & \texttt{usr-tech-01}; \texttt{RES-PC-LAB02} assigned to another tech. & \texttt{MODIFICAR\_RECURSOS} on \texttt{RES-PC-LAB02} at 11:00. & Deny / Deny & \texttt{ReBAC-02-UNASSIGNED}: Foreign asset blocked by ReBAC. \\
+    P05 & Verify Auditor read-only log access. & \texttt{usr-aud-01} (\texttt{AUDITOR}, Active). & \texttt{CONSULTAR\_AUDITORIA} on \texttt{AUDITORIA} (\texttt{GET /audit}). & Allow / Allow & \texttt{PDP-ALLOW}: Read-only inspection granted. \\
+    P06 & Enforce append-only audit immutability. & \texttt{usr-aud-01} (\texttt{AUDITOR}); immutable \texttt{/api/audit}. & \texttt{DELETE /api/audit} attempting log erasure. & Deny / Deny & \texttt{AUDIT-IMMUTABLE} (\texttt{403}): Log integrity preserved. \\
+    P07 & Block disabled account access. & \texttt{usr-stud-02} with \texttt{estado=DESHABILITADO}. & \texttt{CONSULTAR\_RECURSOS} on \texttt{RES-SRV-ACAD}. & Deny / Deny & \texttt{ABAC-01-DISABLED}: Denied at Layer~1 before RBAC. \\
+    P08 & Isolate management VLAN from students. & Source VLAN~30, dest. VLAN~10, \texttt{ACL-01} active. & Simulate TCP:443 VLAN~30 $\rightarrow$ VLAN~10. & Deny / Deny & \texttt{ACL-01}: Direct student-to-admin traffic blocked. \\
+    P09 & Allow authorized IoT lock opening. & \texttt{usr-prof-01}; \texttt{IOT-LOCK-01} (Active, trusted). & \texttt{ABRIR\_CERRADURA} on \texttt{IOT-LOCK-01}. & Allow / Allow & \texttt{IOT-ALLOW}: Valid role on active/trusted device allowed. \\
+    P10 & Isolate management VLAN from IoT. & Source VLAN~40 (IoT), dest. VLAN~10, \texttt{ACL-02} active. & Simulate TCP:22 VLAN~40 $\rightarrow$ VLAN~10. & Deny / Deny & \texttt{ACL-02}: IoT segment isolated from admin hosts. \\
+    P11 & Reject unauthenticated requests. & \texttt{identidadId=null} (no Bearer token). & \texttt{CONSULTAR\_RECURSOS} on \texttt{RES-SRV-ACAD}. & Deny / Deny & \texttt{ABAC-01-NO-SESSION}: Anonymous access denied by default. \\
+    P12 & Isolate academic groups across professors. & \texttt{usr-prof-01} (\texttt{GRP-CYAS-101}); \texttt{RES-LAB-REDES} (\texttt{GRP-REDES-202}). & \texttt{MODIFICAR\_RECURSOS} on \texttt{RES-LAB-REDES}. & Deny / Deny & \texttt{ReBAC-01-GROUP}: Cross-group modification blocked. \\
+    P13 & Enforce technician schedule window. & \texttt{usr-tech-01} (allowed 08:00--18:00). & \texttt{MODIFICAR\_RECURSOS} on \texttt{RES-PC-LAB01} at 23:00. & Deny / Deny & \texttt{ABAC-03-SCHEDULE}: Out-of-hours edit rejected. \\
+    P14 & Prevent role privilege escalation. & \texttt{usr-stud-01} (\texttt{ESTUDIANTE}). & \texttt{PATCH /api/users/usr-stud-01} (\texttt{rol=ADMINISTRADOR}). & Deny / Deny & \texttt{RBAC-DENY} (\texttt{403}): Server PEP blocks self-elevation. \\
+    P15 & Deny unknown resource IDs by default. & Authenticated user; non-catalog ID. & \texttt{CONSULTAR\_RECURSOS} on \texttt{RES-INEXISTENTE-999}. & Deny / Deny & \texttt{RES-NOT-FOUND}: Guessing IDs never grants access. \\
     \bottomrule
   \end{tabularx}
 \end{table*}
+
+\evidenciaPendiente{Security test suite results}{Capture a screenshot of DashboardPage showing all 15/15 passing test cases (P01--P15) and JSON/CSV export controls.}
 
 % ============================================================================
 % 6. DESPLIEGUE
