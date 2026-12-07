@@ -484,7 +484,7 @@ Following the ABAC security considerations of \citet{nist_sp_800_162} and the la
 
 The identity module (\texttt{api/src/router.ts}, \texttt{app/src/pages/UsersPage.tsx}) stores each user with \texttt{id}, \texttt{nombre}, \texttt{correo}, \texttt{rol}, \texttt{departamento}, \texttt{estado} (\texttt{ACTIVO}/\texttt{DESHABILITADO}), \texttt{fechaRegistro}, \texttt{horarioPermitido}, \texttt{gruposAcademicos}, \texttt{equiposAsignados}, \texttt{vlanAsignada}, \texttt{mfaHabilitado}, and a salted SHA-256 \texttt{passwordHash} that is stripped by \texttt{toPublicUser()} before any API response. It supports registering, querying (scoped by role), modifying, enabling/disabling accounts, assigning roles, and inspecting role permissions. All mutating routes (\texttt{POST}, \texttt{PATCH}, \texttt{DELETE /api/users}) pass through \texttt{enforcePolicy()}, blocking non-administrators with \texttt{HTTP 403} and recording an \texttt{INTENTO\_ADMIN\_NO\_AUTORIZADO} audit event. Only fictional \texttt{*.demo.buap.edu} accounts are used.
 
-\evidenciaPendiente{Identity module}{Capture screenshots of user registration, role assignment, account enable/disable, and a blocked privilege-escalation attempt (P14) from the deployed UI.}
+\evidenciaPendiente{Identity and resource modules}{Capture screenshots of \texttt{UsersPage} (user registration, role assignment, account enable/disable, role permissions, and blocked \texttt{P14}) and \texttt{ResourcesPage} (protected catalog, resource creation/editing, and unauthorized edit denial).}
 
 \subsection{Authorization Engine}
 \label{sec:impl-engine}
@@ -526,6 +526,8 @@ The platform implements a hybrid authentication architecture separating \emph{au
 \end{figure}
 
 \noindent\textbf{Additional MFA factors and production proposal:} Strong MFA combines at least two independent factor categories: \emph{knowledge} (password/PIN), \emph{possession} (TOTP authenticator apps, Microsoft Authenticator push with number matching, FIDO2/Passkey security keys, or OATH hardware tokens), and \emph{inherence} (biometrics via Windows Hello for Business or device passkeys). In an institutional production tenant with Entra ID P1, \emph{Conditional Access} policies should enforce phishing-resistant MFA (FIDO2 or Authenticator) for \texttt{ADMINISTRADOR}, \texttt{PROFESOR}, \texttt{TECNICO}, and \texttt{AUDITOR} groups, paired with short-lived OAuth~2.0 / OIDC JWTs validated on the server.
+
+\evidenciaPendiente{Authentication and MFA challenge}{Capture screenshots of \texttt{LoginPage} showing the MFA challenge (\texttt{482910}) for privileged accounts and an \texttt{HTTP 401} rejection when the code is invalid.}
 
 \subsection{IoT Simulation}
 \label{sec:impl-iot}
@@ -641,9 +643,35 @@ All fifteen mandatory security test cases (\texttt{P01--P15}) were automated in 
 
 \noindent\textbf{Live deployed instance (Basic \texttt{B1}) and reproducible provisioning:} The platform is live and publicly accessible at \url{https://app-cyas-plataforma-buap26.azurewebsites.net} (health endpoint: \url{https://app-cyas-plataforma-buap26.azurewebsites.net/api/health}), verified through the automated GitHub Actions deployment pipeline. In addition, cross-platform Bash and PowerShell automation (\texttt{scripts/azure-provision-and-deploy.sh}, \texttt{.ps1}, and \texttt{scripts/local-deploy.sh}, \texttt{.ps1}) encodes Cloud Adoption Framework naming (\texttt{rg-}, \texttt{asp-}, \texttt{app-}), allowed-region validation, mandatory FinOps tags, cost guards, TLS~1.3 (app and SCM), system-assigned Managed Identity, disabled remote debugging, and live security verification for both local standalone runs and final-client Azure tenants.
 
-\noindent\textbf{Azure IAM vs. Application RBAC (Part~12):} Azure RBAC governs the \emph{control plane} (who can create, configure, or delete the App Service resource group under least privilege—avoiding unnecessary \texttt{Owner} assignments), whereas the platform's internal PDP governs the \emph{data/application plane} (students, professors, technicians, auditors, IoT, and ACLs). Consequently, Azure IAM never replaces application-level authorization. After final evaluation, temporary resources are reviewed in Cost Management and cleaned up or scaled down without deleting the subscription (Part~13).
+\subsection{Azure IAM, Active Resources, and Cost Governance (Part~12)}
+\label{sec:azure-iam}
 
-\evidenciaPendiente{Deployment, Policy Finding, IAM, Costs \& Cleanup}{Insert sanitized screenshots of the Azure CLI \texttt{sys.regionrestriction} policy output, the Azure App Service Basic (\texttt{B1}) resource, public URL running in an external browser, IAM role assignments, Cost Management view, and final cleanup confirmation.}
+All cloud resources reside exclusively inside the \textit{Azure for Students} subscription under Resource Group \texttt{rg-cyas-buap} (\texttt{eastus}), without switching to a pay-as-you-go plan or registering a payment method. Table~\ref{tab:azure-iam} summarizes the three active resources and the least-privilege IAM governance model verified via \texttt{az role assignment list --resource-group rg-cyas-buap --include-inherited} and the Azure Portal (\textit{Access control (IAM)}). No additional billable services (databases, VMs, gateways, or deployment slots) were provisioned, and Cost Management (\textit{Cost analysis}) is inspected to confirm that consumption remains strictly within the student credit allowance.
+
+\begin{table}[H]
+  \centering
+  \caption{Active Azure resources and least-privilege IAM governance model (\texttt{rg-cyas-buap}).}
+  \label{tab:azure-iam}
+  \scriptsize
+  \setlength{\tabcolsep}{3pt}
+  \begin{tabularx}{\linewidth}{@{}l l X@{}}
+    \toprule
+    \textbf{Asset / Principal} & \textbf{Scope / SKU} & \textbf{Role \& Least-Privilege Justification} \\
+    \midrule
+    \texttt{rg-cyas-buap} & \texttt{eastus} (RG) & Project container with CAF FinOps tags; isolates scope from subscription root. \\
+    \texttt{asp-cyas-free} & Linux Basic \texttt{B1} & App Service Plan under \textit{Azure for Students} for stability, availability, and \textit{Always On}. \\
+    \texttt{app-cyas-plataforma-buap26} & \texttt{NODE:22-lts} & Unified SPA+API host with HTTPS-only, TLS~1.3 (site/SCM), FTPS disabled, Managed Identity. \\
+    \midrule
+    Subscription holder & \texttt{rg-cyas-buap} & Lifecycle administration (\texttt{Owner}/\texttt{Contributor} restricted to project scope; verify in IAM). \\
+    Team members (if portal access) & \texttt{rg-cyas-buap} & \texttt{Reader} or \texttt{Website Contributor} only; no subscription-wide \texttt{Owner} grants. \\
+    GitHub Actions CI/CD & Web App only & Scoped \texttt{AZURE\_WEBAPP\_PUBLISH\_PROFILE} secret; cannot alter IAM or billing. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\noindent\textbf{Why Azure RBAC does not replace application permissions:} Azure RBAC governs the \emph{control plane} (who can create, restart, configure App Settings, or delete \texttt{app-cyas-plataforma-buap26} in Azure Resource Manager), whereas the platform's internal PEP/PDP governs the \emph{data/application plane} (university identities, RBAC/ABAC/ReBAC rules, IoT locks, VLAN/ACL traffic, and append-only audit logs). A team member with \texttt{Reader} in Azure does not automatically gain administrative privileges inside the platform, and an authenticated \texttt{ESTUDIANTE} in the web app must never possess Azure infrastructure permissions.
+
+\evidenciaPendiente{Deployment, Policy Finding, IAM, Costs \& Cleanup}{Insert sanitized screenshots of: (1)~Azure CLI \texttt{sys.regionrestriction} output and green GitHub Actions run; (2)~Azure App Service Basic (\texttt{B1}) resource and public URL in an external browser; (3)~Azure Portal \textit{Access control (IAM)} role assignments for \texttt{rg-cyas-buap} (completing exact principal names in Table~\ref{tab:azure-iam}); (4)~\textit{Cost Management} analysis; and (5)~post-evaluation cleanup confirmation.}
 
 % ============================================================================
 % 7. ANÁLISIS DE SEGURIDAD Y LIMITACIONES

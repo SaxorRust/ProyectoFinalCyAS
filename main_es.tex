@@ -419,7 +419,7 @@ Siguiendo las consideraciones de seguridad ABAC de \citet{nist_sp_800_162} y el 
 
 El módulo de identidades (\texttt{api/src/router.ts}, \texttt{app/src/pages/UsersPage.tsx}) almacena para cada usuario \texttt{id}, \texttt{nombre}, \texttt{correo}, \texttt{rol}, \texttt{departamento}, \texttt{estado} (\texttt{ACTIVO}/\texttt{DESHABILITADO}), \texttt{fechaRegistro}, \texttt{horarioPermitido}, \texttt{gruposAcademicos}, \texttt{equiposAsignados}, \texttt{vlanAsignada}, \texttt{mfaHabilitado} y un \texttt{passwordHash} SHA-256 con sal que se elimina mediante \texttt{toPublicUser()} antes de cualquier respuesta API. Permite registrar, consultar (acotado por rol), modificar, activar/desactivar cuentas, asignar roles y consultar los permisos de cada rol. Todas las rutas de escritura (\texttt{POST}, \texttt{PATCH}, \texttt{DELETE /api/users}) pasan por \texttt{enforcePolicy()}, bloqueando a usuarios sin privilegios con \texttt{HTTP 403} y registrando \texttt{INTENTO\_ADMIN\_NO\_AUTORIZADO}. Únicamente se usan cuentas ficticias \texttt{*.demo.buap.edu}.
 
-\evidenciaPendiente{Módulo de identidades}{Insertar capturas de alta de usuario, asignación de rol, activar/desactivar cuenta, consulta de permisos y bloqueo de escalamiento de privilegios (P14) en la interfaz desplegada.}
+\evidenciaPendiente{Módulos de identidades y recursos}{Insertar capturas de \texttt{UsersPage} (alta, asignación de rol, activar/desactivar, consulta de permisos y bloqueo \texttt{P14}) y \texttt{ResourcesPage} (catálogo protegido, creación/edición y rechazo de edición no autorizada).}
 
 \subsection{Motor de autorización}
 \label{sec:impl-motor}
@@ -461,6 +461,8 @@ La plataforma implementa una arquitectura híbrida que separa la \emph{autentica
 \end{figure}
 
 \noindent\textbf{Factores adicionales y propuesta técnica de MFA para producción:} Un esquema MFA robusto combina al menos dos categorías independientes: \emph{conocimiento} (contraseña o PIN), \emph{posesión} (aplicaciones TOTP, Microsoft Authenticator con coincidencia numérica, llaves FIDO2/Passkey o tokens físicos OATH) e \emph{inherencia} (biometría mediante Windows Hello for Business o passkeys de dispositivo). En un tenant institucional con Entra ID P1, las políticas de \emph{Conditional Access} deben exigir MFA resistente a phishing (FIDO2 o Authenticator) para los grupos \texttt{ADMINISTRADOR}, \texttt{PROFESOR}, \texttt{TECNICO} y \texttt{AUDITOR}, junto con tokens JWT OAuth~2.0 / OIDC de corta duración validados en servidor.
+
+\evidenciaPendiente{Autenticación y reto MFA}{Insertar capturas de \texttt{LoginPage} mostrando el reto MFA (\texttt{482910}) para perfiles privilegiados y el rechazo \texttt{HTTP 401} ante un código inválido.}
 
 \subsection{Simulación IoT}
 \label{sec:impl-iot}
@@ -576,9 +578,35 @@ Los quince casos de prueba obligatorios (\texttt{P01--P15}) fueron automatizados
 
 \noindent\textbf{Instancia en vivo (Básico \texttt{B1}) y aprovisionamiento reproducible:} La aplicación opera públicamente en \url{https://app-cyas-plataforma-buap26.azurewebsites.net} (verificación de salud: \url{https://app-cyas-plataforma-buap26.azurewebsites.net/api/health}), desplegada mediante GitHub Actions. Además, los scripts multiplataforma en Bash y PowerShell (\texttt{scripts/azure-provision-and-deploy.sh}, \texttt{.ps1} y \texttt{scripts/local-deploy.sh}, \texttt{.ps1}) automatizan la nomenclatura Cloud Adoption Framework (\texttt{rg-}, \texttt{asp-}, \texttt{app-}), validación de regiones permitidas, etiquetado FinOps, TLS~1.3 (sitio y SCM), Identidad Administrada y verificación HTTP en vivo.
 
-\noindent\textbf{Azure IAM frente a RBAC de aplicación (Parte~12):} Azure RBAC gobierna el \emph{plano de control} (quién puede crear, configurar o eliminar el grupo de recursos bajo mínimo privilegio, evitando asignaciones innecesarias de \texttt{Owner}), mientras que el motor PDP interno gobierna el \emph{plano de datos/aplicación} (estudiantes, profesores, técnicos, auditores, IoT y ACLs). Por tanto, Azure IAM nunca sustituye la autorización interna de la aplicación. Al concluir la evaluación, los recursos temporales se revisan en Cost Management y se limpian o reducen sin cancelar la suscripción (Parte~13).
+\subsection{Gobernanza IAM, recursos activos y control de costos (Parte~12)}
+\label{sec:azure-iam}
 
-\evidenciaPendiente{Despliegue, hallazgo regional, IAM, costos y limpieza}{Insertar capturas sanitizadas de la salida de Azure CLI para \texttt{sys.regionrestriction}, el recurso Azure App Service Básico (\texttt{B1}), la URL pública funcionando en un navegador externo, las asignaciones IAM, la vista de Cost Management y la confirmación de limpieza final.}
+Todos los recursos en la nube residen exclusivamente en la suscripción \textit{Azure for Students} dentro del grupo de recursos \texttt{rg-cyas-buap} (\texttt{eastus}), sin cambiar a un plan de pago por uso ni registrar un método de pago. La Tabla~\ref{tab:azure-iam} sintetiza el inventario de los tres recursos activos y el modelo de gobernanza IAM bajo principio de mínimo privilegio, verificable mediante \texttt{az role assignment list --resource-group rg-cyas-buap --include-inherited} y en el Portal de Azure (\textit{Access control (IAM)}). No se aprovisionaron bases de datos, máquinas virtuales ni complementos facturables adicionales, y se consulta \textit{Cost Management (Cost analysis)} para comprobar que el consumo permanece estrictamente acotado al crédito estudiantil.
+
+\begin{table}[H]
+  \centering
+  \caption{Inventario de recursos activos en Azure y modelo IAM bajo mínimo privilegio (\texttt{rg-cyas-buap}).}
+  \label{tab:azure-iam}
+  \scriptsize
+  \setlength{\tabcolsep}{3pt}
+  \begin{tabularx}{\linewidth}{@{}l l X@{}}
+    \toprule
+    \textbf{Recurso / Principal} & \textbf{Alcance / SKU} & \textbf{Rol y justificación de mínimo privilegio} \\
+    \midrule
+    \texttt{rg-cyas-buap} & \texttt{eastus} (RG) & Contenedor del proyecto con etiquetas CAF FinOps; aísla el alcance respecto a la suscripción. \\
+    \texttt{asp-cyas-free} & Linux Básico \texttt{B1} & Plan bajo \textit{Azure for Students} para mayor estabilidad, disponibilidad y \textit{Always On}. \\
+    \texttt{app-cyas-plataforma-buap26} & \texttt{NODE:22-lts} & Host unificado SPA+API con HTTPS, TLS~1.3 (sitio/SCM), FTPS deshabilitado e Identidad Administrada. \\
+    \midrule
+    Titular de la suscripción & \texttt{rg-cyas-buap} & Administración del ciclo de vida del grupo de recursos (verificar asignación exacta en IAM). \\
+    Integrantes (si acceden al portal) & \texttt{rg-cyas-buap} & Solo \texttt{Reader} o \texttt{Website Contributor}; evitar \texttt{Owner} amplio por comodidad. \\
+    GitHub Actions CI/CD & Solo Web App & Secreto acotado \texttt{AZURE\_WEBAPP\_PUBLISH\_PROFILE}; sin permisos sobre IAM ni facturación. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\noindent\textbf{Por qué Azure RBAC no sustituye los permisos internos de la aplicación:} Azure RBAC gobierna el \emph{plano de control} (quién puede crear, reiniciar, configurar App Settings o eliminar \texttt{app-cyas-plataforma-buap26} en Azure Resource Manager), mientras que el motor PEP/PDP interno gobierna el \emph{plano de datos/aplicación} (identidades universitarias, reglas RBAC/ABAC/ReBAC, dispositivos IoT, ACLs entre VLANs y bitácora inmutable). Un integrante con rol \texttt{Reader} en Azure no obtiene automáticamente privilegios administrativos dentro de la aplicación, y un \texttt{ESTUDIANTE} autenticado en la plataforma jamás debe tener permisos sobre la infraestructura en Azure.
+
+\evidenciaPendiente{Despliegue, hallazgo regional, IAM, costos y limpieza}{Insertar capturas sanitizadas de: (1)~salida de Azure CLI para \texttt{sys.regionrestriction} y ejecución en verde de GitHub Actions; (2)~recurso Azure App Service Básico (\texttt{B1}) y URL pública en un navegador externo; (3)~panel \textit{Access control (IAM)} de \texttt{rg-cyas-buap} (completando los nombres exactos de integrantes en la Tabla~\ref{tab:azure-iam}); (4)~vista de \textit{Cost Management}; y (5)~confirmación de limpieza posterior a la evaluación.}
 
 % ============================================================================
 % 7. ANÁLISIS DE SEGURIDAD Y LIMITACIONES
